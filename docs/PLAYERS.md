@@ -35,7 +35,32 @@ Rolling back to 0.0.70 leaves the new account records intact but its older clien
 cannot read them; it only sees the retained legacy save. Do not delete the new
 slots to make an old client appear current.
 
-## Verification
+## First command
+
+Every new voyage starts with one helmsman, including the one-berth Sloop.
+Existing saves receive that initial hand once if their crew was empty; later
+crew losses are not silently replenished on login. Unfinished beginners can
+request a free apprentice when back at a port.
+
+The First command guide reopens on each return until the first hull upgrade:
+meet a harbourmaster for 150 gold, sail to a nearby practice buoy, then sail
+back and put in for another 150 gold, crew experience and 900 gold of credit
+towards the Cutter. Credit is applied in either shipyard and cannot be spent
+on supplies or collected twice. Genuine sailing is required on both legs;
+being within a port's broad interaction radius at the buoy does not count.
+
+The welcome payment, completed trial and first Cutter establish return
+checkpoints. Autosaves preserve unfinished passage progress between logins.
+Existing upgraded captains skip the guide. Death recovery and later ship loss
+do not reopen a completed starter reward. Training routes refuse land and
+active legend zones; if an approach is unsafe, sail clear or use another port.
+
+`node scripts/live-starter.mjs [URL] [starting-port]` checks actual entry,
+helmsman sailing, return payment, reloads, shipyard credit and checkpoint recovery.
+It accelerates the real physics while disabling rendering and unrelated NPC
+encounters and fixing the storm clock, as the navigation test does.
+
+## Verification commands
 
 `npm run verify` includes login, save-slot and captain-profile checks.
 `npm run live:save-slots` executes 21 actual IndexedDB ownership, queue and

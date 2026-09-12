@@ -1,4 +1,6 @@
 import { StoryRuntime } from './story-runtime.js';
+import { StarterRuntime } from './starter-runtime.js';
+import { initialiseStarter, starterCredit, completeStarter } from './starter.js';
 import { storyHullAccess } from './story.js';
 import { updateLegendActions, resetLegendActions } from './legend-actions.js';
 // Saltstead — the game loop lives here.
@@ -49,7 +51,7 @@ import {
 import { FlotsamLayer } from './flotsamlayer.js';
 import { LEGENDS } from './legends.js';
 import { HARBOURED } from './harbour.js';
-import { decide as helmWatch, PILOT_R } from './helmwatch.js';
+import { decide as helmWatch, PILOT_R, stormLookout } from './helmwatch.js';
 import { RESCUE_R, GRATITUDE } from './survivors.js';
 import { HULLS, hullById, nextHull, prevHull, buyHull } from './shipyard.js';
 import { sailPower, wrapAngle, optimalTrim, tackSign, IRONS, crewRudder } from './sailing.js';
@@ -221,7 +223,7 @@ class Game {
     this.treasureMap = null;   // { seed, lat, lon } — the X on the charts
     this.digTimer = 0;
     this.lootSeed = 1;         // rolls forward with every prize taken
-    this.crew = START_CREW;    // hands aboard (0 at first — the sloop sails solo)
+    this.crew = START_CREW;    // every new captain starts with a helmsman
     this.savedFleet = 0;       // prizes to restore once the scene exists
     this.log = [];             // the ship's log — the voyage writes itself
     this.banked = 0;           // consigned to Davy Jones' vault, forever
@@ -638,6 +640,8 @@ class Game {
     this.cargo = acceptCargo(save?.cargo);
     this.crewExperience = save?.crewExperience || 0;
     this.portVoyage = acceptPortVoyage(save?.portVoyage);
+    const starterInit = initialiseStarter(save?.starter, this.hullId, this.crew);
+    this.starter = starterInit.starter; this.crew = starterInit.crew;
     this.storyRuntime = new StoryRuntime(this, save);
     this.dutchmanTaken = this.story.completed.includes('flying-dutchman');
     this.selkieJoined = this.story.completed.includes('selkie-skerries');
@@ -645,6 +649,15 @@ class Game {
     this.checkpoint = save?.checkpoint || this.snapshot();
     this.encounterClock = 90;
     this.adventure = new Adventure(this);
+    this.starterTools = new StarterRuntime(this);
+    if (starterInit.migrated && save) {
+      // Carry the migration into the return point without relocating it.
+      this.checkpoint = { ...this.checkpoint,
+        starter: this.starter.stage === 'done' ? this.starter
+          : initialiseStarter(this.checkpoint.starter, hullById(this.checkpoint.hull).id, this.checkpoint.crew).starter,
+        crew: Math.max(1, this.checkpoint.crew || 0) };
+      this.persist();
+    }
     this.checkpointReturn = false;
     if (recovering) {
       this.logEvent(`Returned to ${this.checkpointName} after a lost or interrupted boarding.`);
@@ -747,6 +760,7 @@ class Game {
       surveyed: this.surveyed, surveySold: this.surveySold, bests: this.bests,
       cargo: this.cargo, checkpoint: this.checkpoint, checkpointName: this.checkpointName,
       portVoyage: this.portVoyage, story: this.story, diveCounts: this.diveCounts,
+      starter: this.starter,
       checkpointReturn: this.checkpointReturn,
     });
   }
@@ -768,7 +782,7 @@ class Game {
   // ---- port transactions (the plunder economy's first sink) ----
   refreshPort() {
     this.portui.refresh(this.gold, this.crew, this.fleet.size(), this.hull,
-      this.hullId, this.port.haven, this.story);
+      this.hullId, this.port.haven, this.story, this.starter);
   }
 
   sellPrizes() {
@@ -814,7 +828,9 @@ class Game {
 
   // the shipwright: the next rung of the ladder, bought with the chest
   buyShip() {
-    const deal = buyHull(this.gold, this.hullId);
+    if (!this.port || !inAnchorage(this.port.dist, this.ship.speed)) return;
+    const credit = starterCredit(this.starter, this.hullId);
+    const deal = buyHull(this.gold + credit, this.hullId);
     if (!deal) return;
     const access = storyHullAccess(this.story, deal.hull, this.hullId);
     if (!access.allowed) { this.say(access.reason + ' Open Story (F2) for objectives.', 8); return; }
@@ -823,10 +839,14 @@ class Game {
     this.setHull(def);
     this.hull.rig = 1; this.hull.hull = 1; // she comes off the stocks whole
     this.crippled = false;
-    this.say(`The yard builds you a ${def.name.toUpperCase()} \u2014 ${deal.paid} doubloons. `
+    if (completeStarter(this.starter, this.hullId)) {
+      this.checkpointName = `${this.port.haven.name} · first Cutter`;
+      this.checkpoint = this.snapshot(); this.starterTools.render();
+    }
+    this.say(`The yard builds you a ${def.name.toUpperCase()} \u2014 ${deal.paid - credit} doubloons${credit ? ' plus earned credit' : ''}. `
       + 'She smells of fresh oakum and tar.', 8);
     this.logEvent(`The shipwright at ${this.port.haven.name} built a ${def.name} `
-      + `(${deal.paid} doubloons)`);
+      + `(${deal.paid - credit} doubloons${credit ? ' plus earned credit' : ''})`);
     this.refreshPort();
     this.persist();
     showBriefingFor(def);
@@ -1206,6 +1226,8 @@ class Game {
     this.portui.show(this.port.haven);
     this.refreshPort();
     this.logEvent(`Put in at ${this.port.haven.name}`);
+    const starterSave = this.starterTools.onPort(this.port.haven);
+    starterSave.catch(() => {}); // persist() surfaces failures for keyboard callers
     // the quay settles the passage's honest earnings: the fish well and the
     // survey's fair copy (fishing.js / survey.js)
     const settled = [];
@@ -1228,6 +1250,7 @@ class Game {
       this.refreshPort();
       this.persist();
     }
+    return starterSave;
   }
 
   // the two-stage rule (combat.js): foundering is the warning, a second
@@ -2258,7 +2281,7 @@ class Game {
     const dt = Math.min(0.05, rawDt);
     this.last = now;
     if (feedbackOpen() || this.storyRuntime?.journal.open) return;
-    if (this.adventure?.active) { this.adventure.frame(dt); return; }
+    if (this.adventure?.active) { this.starterTools.render(); this.adventure.frame(dt); return; }
     this.watchFrame(rawDt);
     this.t += dt;
     const t = this.t, k = this.keys;
@@ -2716,10 +2739,9 @@ class Game {
       // Departure context clears offshore; every leg remains checked.
       if (this.courseFromPilotage && this.coastDist >= PILOT_R) this.courseFromPilotage = false;
       // look AHEAD for a storm so she rounds up before the eyewall, not deep in it
-      const ax = this.ship.x + Math.sin(this.ship.yaw) * 3500;
-      const az = this.ship.z + Math.cos(this.ship.yaw) * 3500;
+      const lookout = stormLookout(this.ship, this.route[Math.min(this.routeLeg, this.route.length - 1)]);
       const stormNear = Math.max(this.stormField ? this.stormField.danger : 0,
-        stormFieldAt(ax, az, skyT).danger);
+        stormFieldAt(lookout.x, lookout.z, skyT).danger);
       // The same whole-segment clearance applies from a harbour as offshore.
       // The pilot handles tight headings with sweeps before a bank is reached.
       let landAhead = false;
@@ -3086,6 +3108,7 @@ class Game {
     this.terrain.update(this.ship.x, this.ship.z);
     advanceCommission(this.portVoyage, Math.hypot(dxWrap(this.ship.x, px), this.ship.z - pz),
       !this.anchorDown && !this.aground && !this.overLand && this.port?.dist > 1000);
+    this.starterTools.step(dt, Math.hypot(dxWrap(this.ship.x, px), this.ship.z - pz));
     this.harbours.update(this.ship.x, this.ship.z);
     this.shoreDecor.update(this.ship.x, this.ship.z);
     this.shoreDecor.setWind(t, this.wind.from, this.wind.speed);

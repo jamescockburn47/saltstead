@@ -6,6 +6,7 @@ import { PRIZE_VALUE, HAND_COST, sellFleet, canHire, fenceRate } from './port.js
 import { repairCost } from './combat.js';
 import { hullById, nextHull } from './shipyard.js';
 import { storyHullAccess, storyModifiers, storyHaven } from './story.js';
+import { starterCredit } from './starter.js';
 
 export class PortUI {
   // onSell / onHire / onRepair / onShip are called with a vetted ledger; the
@@ -44,7 +45,7 @@ export class PortUI {
   // hull: the player's combat.js damage state (rig/hull 0..1);
   // hullId: the rung of the shipwright's ladder they sail;
   // port: the haven/dockyard row (fence rate hangs off its kind).
-  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null) {
+  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null) {
     const berths = hullById(hullId).berths;
     const rate = fenceRate(port);
     const sale = sellFleet(fleetSize, crew, berths, rate);
@@ -68,14 +69,16 @@ export class PortUI {
         : `Repair her \u2014 \u2212${bill} doubloons `
           + `(rig ${(hull.rig * 100).toFixed(0)}% \u00b7 hull ${(hull.hull * 100).toFixed(0)}%)`;
     const next = nextHull(hullId);
+    const credit = starterCredit(starter, hullId);
+    const price = next ? Math.max(0, next.price - credit) : 0;
     const access = next ? storyHullAccess(story, next.id, hullId) : null;
-    this.btnShip.disabled = !next || gold < next.price || !access.allowed;
+    this.btnShip.disabled = !next || gold < price || !access.allowed;
     this.btnShip.textContent = !next
       ? `The shipwright \u2014 no finer hull on the ladder than your ${hullById(hullId).name}`
       : !access.allowed ? `The shipwright — ${access.reason} Open the story journal (F2).`
-      : gold < next.price
+      : gold < price
         ? `The shipwright \u2014 a ${next.name.toUpperCase()} runs ${next.price} doubloons (you\u2019re short)`
-        : `Build a ${next.name.toUpperCase()} \u2014 \u2212${next.price} doubloons `
+        : `Build a ${next.name.toUpperCase()} \u2014 ${price} doubloons ${credit ? '(900 earned credit applied) ' : ''}`
           + `(${next.guns} guns a side \u00b7 ${next.berths} berths \u00b7 faster, but she draws deep)`;
     this.status.textContent = `${gold} doubloons in the chest \u00b7 ${crew} hands aboard`
       + (fleetSize ? ` \u00b7 ${fleetSize} prize${fleetSize > 1 ? 's' : ''} astern` : '');

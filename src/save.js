@@ -5,6 +5,7 @@
 export const SAVE_VERSION = 1;
 import { createSaveStorage } from './save-storage.js';
 import { cleanName } from './captain-profile.js';
+import { acceptStarter } from './starter.js';
 
 import { acceptLog } from './shiplog.js';
 import { acceptSurvey } from './survey.js';
@@ -62,6 +63,7 @@ export function snapshotSave(ship, skyT, loot = {}) {
     savedAt: Date.now(),
     cargo: acceptCargo(loot.cargo),
     portVoyage: acceptPortVoyage(loot.portVoyage),
+    starter: acceptStarter(loot.starter),
     story: acceptStory(loot.story, loot.won),
     diveCounts: acceptDiveCounts(loot.diveCounts),
     checkpoint: acceptVoyage(loot.checkpoint),
@@ -118,6 +120,7 @@ function acceptVoyage(meta) {
     savedAt: meta.savedAt || 0,
     cargo: acceptCargo(meta.cargo),
     portVoyage: acceptPortVoyage(meta.portVoyage),
+    starter: acceptStarter(meta.starter),
     story: acceptStory(meta.story, meta.won),
     diveCounts: acceptDiveCounts(meta.diveCounts),
   };

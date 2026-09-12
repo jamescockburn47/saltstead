@@ -43,8 +43,8 @@ export const HULLS = [
       'Your bolt-hole is the SHALLOWS. The sloop draws almost nothing \u2014 run '
         + 'her over the shoals, right up the beach if you must; deep hulls '
         + 'cannot follow and will break off the chase.',
-      'She berths ONE hand besides you: a HELMSMAN. Sign him at any port, '
-        + 'set a course on the chart, and he sails her while you work the '
+      'She berths ONE hand besides you: your HELMSMAN is already aboard. '
+        + 'Set a course on the chart, and he sails her while you work the '
         + 'deck and the guns. Boarding parties and prize crews come with '
         + 'bigger hulls \u2014 that is what the ladder is FOR.',
       'Boarding can kill your captain: save at a port inn. At sea, holed through '

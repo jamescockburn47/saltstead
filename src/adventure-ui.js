@@ -6,6 +6,7 @@ import { nextHull } from './shipyard.js';
 import { voyageServices } from './port-services.js';
 import { crewRank } from './boarding-skill.js';
 import { storyHullAccess, storyModifiers, storyHaven } from './story.js';
+import { starterCredit } from './starter.js';
 
 export class AdventureUI {
   constructor(controller) {
@@ -91,8 +92,9 @@ export class AdventureUI {
       actions.push({ label: 'Sell captured prize ships', disabled: !g.fleet.size(), run: async () => { g.sellPrizes(); await g.persist(); again(); } });
       if (next) {
         const access = storyHullAccess(g.story, next.id, g.hullId);
-        actions.push({ label: access.allowed ? `Build ${next.name} · ${next.price} gold` : `${next.name}: ${access.reason}`,
-          disabled: g.gold < next.price || !access.allowed,
+        const credit = starterCredit(g.starter, g.hullId), price = Math.max(0, next.price - credit);
+        actions.push({ label: access.allowed ? `Build ${next.name} · ${price} gold${credit ? ' · earned credit applied' : ''}` : `${next.name}: ${access.reason}`,
+          disabled: g.gold < price || !access.allowed,
           run: async () => { g.buyShip(); document.getElementById('briefing').style.display = 'none'; await g.persist(); again(); } });
       }
     }

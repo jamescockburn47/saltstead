@@ -18,6 +18,14 @@
 export const SIGHT_R = 5000; // a sail on the horizon (merchants.LOOKOUT_R)
 export const HUNT_R = 1600;  // a hunter has the wind of us and is closing
 export const PILOT_R = 600;  // inside this coast distance, harbour/shoal pilotage
+import { dxWrap, wrapX } from './earth.js';
+
+// Look along the next actual leg, never beyond its destination or behind a turn.
+export function stormLookout(ship, waypoint) {
+  const dx = dxWrap(ship.x, waypoint.x), dz = waypoint.z - ship.z;
+  const scale = Math.min(1, 3500 / (Math.hypot(dx, dz) || 1));
+  return { x: wrapX(ship.x + dx * scale), z: ship.z + dz * scale };
+}
 
 // s: {
 //   kraken, whale, whirlpool, stormAhead, inTriangle, aground, overLand,

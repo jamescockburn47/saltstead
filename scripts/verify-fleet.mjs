@@ -11,7 +11,7 @@ const ok = (cond, msg) => { if (!cond) { console.error('  FAIL:', msg); failed++
 
 // capture rules — the soft start: the captain begins ALONE and the sloop
 // sails single-handed; hands exist only to crew prizes
-ok(START_CREW === 0, 'the voyage starts with no hands — the sloop sails solo');
+ok(START_CREW === 1, 'every voyage starts with one helmsman, fitting the smallest hull');
 ok(!canTakePrize(START_CREW, 0), 'a lone captain cannot man a prize');
 ok(!canTakePrize(PRIZE_CREW - 1, 0), 'short of a prize crew is short');
 ok(canTakePrize(PRIZE_CREW, 0), 'exactly a prize crew mans the first prize');

@@ -2,7 +2,7 @@
 // Capture rules (crew is the currency) and the line-astern station keeping
 // that makes a column of prizes sail like a column, not a mob.
 
-export const START_CREW = 0;   // the soft start: the first sloop is sailed alone
+export const START_CREW = 1;   // even the smallest ship starts with a helmsman
 export const PRIZE_CREW = 3;    // hands a prize needs to sail her
 export const MIN_CREW = 0;      // the sloop needs none — the captain IS her crew
 export const FLEET_MAX = 3;     // sloop-era leadership cap
