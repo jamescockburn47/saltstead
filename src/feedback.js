@@ -77,6 +77,7 @@ export function reportQuiet(tag, err) {
 export async function submitFeedback({ kind, message, email = '', name = '', context = {}, pid = feedbackPid() }) {
   const res = await fetch('/dash/feedback', {
     method: 'POST',
+    signal: AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pid, kind, message, email, name, context }),
   });

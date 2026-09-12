@@ -130,6 +130,12 @@
     #titlescreen button.side.pirate:hover { background: rgba(120,40,34,.35); }
     #titlescreen button.side.navy { border-color: rgba(122,167,216,.65); color: #bcd6ee; background: rgba(24,44,80,.3); }
     #titlescreen button.side.navy:hover { background: rgba(34,60,104,.42); }
+    #titlescreen #startport { width:100%; padding:10px; color:#eef6fb; background:#102638;
+      border:1px solid #7891a2; font:14px Georgia,serif; border-radius:4px; }
+    #titlescreen #startdetail { font-size:12px; line-height:1.4; color:#c5d8e3; }
+    #titlescreen #starterror { color:#efb29d; font-size:12px; }
+    #titlescreen:has(#sidechoice[style*="flex"]) { overflow-y:auto; justify-content:flex-start; padding:24px 0; box-sizing:border-box; }
+    #titlescreen:has(#sidechoice[style*="flex"]) > * { flex-shrink:0; }
     #titlescreen #loginmsg { min-height: 18px; font-size: 12px; color: #d4a06a; text-align: center; }
     #titlescreen #welcome { text-align: center; font-size: 14px; opacity: .85; margin-bottom: 4px; }
     #starchart { position: fixed; inset: 0; display: none; align-items: center;
@@ -239,9 +245,15 @@
       color: #3a2c1c; padding: 6px 18px; font: inherit; font-size: 13px;
       border-radius: 3px; cursor: pointer; }
     #briefing .cap button:hover { background: rgba(58,44,28,.16); }
+    #feedbackbtn { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); right: 64px;
+      z-index: 1100; padding: 9px 13px; color: #f5e7c8; background: #172a31ed;
+      border: 1px solid #ac925d; border-radius: 5px; font: 14px Georgia,serif; cursor: pointer; }
+    #feedbackbtn:hover, #feedbackbtn:focus-visible { background: #334c55; outline: 2px solid #d4bc7a; }
+    body.titleup #feedbackbtn { display: none; }
+    body.touch #feedbackbtn { bottom: auto; top: max(12px, env(safe-area-inset-top)); right: 12px; }
     #feedback { position: fixed; inset: 0; display: none; align-items: center;
-      justify-content: center; background: rgba(8,14,20,.78); z-index: 40; }
-    #feedback .house { width: min(460px, 92vw); display: flex; flex-direction: column;
+      justify-content: center; background: rgba(8,14,20,.78); z-index: 1200; }
+    #feedback .house { max-height: 88dvh; overflow-y: auto; width: min(460px, 92vw); display: flex; flex-direction: column;
       gap: 10px; background: #efe6cf; color: #3a2c1c; padding: 18px 24px 20px;
       border: 2px solid rgba(58,44,28,.9); border-radius: 4px;
       box-shadow: 0 8px 40px rgba(0,0,0,.6); }
@@ -315,6 +327,12 @@
       <button id="btncontinue">Continue the Voyage</button>
       <button id="btnnew">New Voyage</button>
       <div id="sidechoice">
+        <label class="sidehead" for="startport">WHERE DOES YOUR VOYAGE BEGIN?</label>
+        <select id="startport" aria-describedby="startdetail">
+          <option value="default">Home waters · by flag</option>
+        </select>
+        <div id="startdetail"></div>
+        <div id="starterror" role="alert"></div>
         <div class="sidehead">UNDER WHICH COLOURS?</div>
         <button id="btnpirate" class="side pirate">THE BLACK FLAG
           <span>Answer to nobody. Faster than her class, plunder bleeds richer —
@@ -366,6 +384,7 @@
     <div class="cap">L or Esc — close the book</div>
   </div></div>
   <button id="helpbtn" title="How to play">?</button>
+  <button id="feedbackbtn" type="button" title="Send feedback or report a bug" aria-haspopup="dialog">Feedback</button>
   <div id="help"><div class="book">
     <h2>HOW TO PLAY</h2>
     <div class="pages">
@@ -430,14 +449,29 @@
         Reloading is slow alone and quick with a crew. Damage works both ways: a
         corvette's iron tears <b>your</b> rig and hull — watch the panel. The yard
         at any port <b>repairs</b> her for coin. Boarding an armed ship is a real
-        fight — the crews decide it by weight of numbers, so count your hands
-        before you leap. And when you are out-gunned (in a sloop, you are):
+        fight — you aim pistols and muskets, close with a sword, and fight beside your crew. And when you are out-gunned (in a sloop, you are):
         <b>run</b>. A well-trimmed sloop outruns any corvette afloat, and
         <b>shallow water ends every chase</b> — a warship's keel dare not follow
         where yours can go.</p>
 
+      <h3>BOARDING &amp; SHORE LEAVE</h3>
+      <p>Alongside an enemy, press <kbd>E</kbd> to grapple. <kbd>WASD</kbd> moves;
+        cross either gangway to take their deck. Right-drag or <kbd>Z</kbd> aims with
+        five seconds of slow-motion focus; release aim to recover. Left-click or <kbd>F</kbd> attacks.
+        <kbd>1</kbd> pistol, <kbd>2</kbd> musket, <kbd>3</kbd> sword. Reloads take time;
+        a misfire briefly delays the shot. Draw a sword while your gun reloads.
+        <kbd>C</kbd> orders your crew to board or hold and cover; experience and reserves matter.
+        <kbd>H</kbd> uses a purchased dressing. Crates and the mast stop shots.
+        Enemies can board your stopped or dismasted ship.
+        Death, or reloading during a fight, returns the entire voyage to the last checkpoint.</p>
+      <p>Put in at Port Royal, Nassau, Havana, Bristol or Cape Town and take the tender
+        ashore. Walk to the exchange to trade rum, sugar and cloth, the tavern to recruit,
+        the yard to repair or sell prizes, and the inn to save a free checkpoint.
+        <kbd>E</kbd> uses the nearest service. The tender returns you to your ship.
+        Shore leave is limited to these port districts.</p>
+
       <h3>FOUNDERING &amp; WRECKING — WHAT SINKING COSTS</h3>
-      <p>Nobody dies in Saltstead, but the sea keeps accounts, in two doses.
+      <p>Sinking carries its own cost, in two doses. Boarding deaths return to your checkpoint.
         <b>Holed through once</b>, the crew heaves <b>a third of your gold</b>
         overboard to keep her afloat and she limps on <b>CRIPPLED</b> (the damage
         panel says so) until a yard mends her. <b>Holed through again while
@@ -600,20 +634,20 @@
     <div class="cap"><span>Read it twice — the sea won&rsquo;t</span>
       <button id="briefingclose">To the sea</button></div>
   </div></div>
-  <div id="feedback"><div class="house">
+  <div id="feedback" role="dialog" aria-modal="true" aria-label="Feedback and bug report"><div class="house">
     <h2>FEEDBACK &amp; BUGS</h2>
     <div class="pitch">Spotted something broken, or have a thought on the game?
-      It goes straight to the harbourmaster&rsquo;s ledger.</div>
+      It goes straight to the harbourmaster&rsquo;s ledger. Your voyage pauses while this form is open.</div>
     <div class="fbkind">
       <label><input type="radio" name="fbkind" value="bug" checked> Bug</label>
       <label><input type="radio" name="fbkind" value="feedback"> Feedback</label>
     </div>
-    <input id="fbemail" type="email" maxlength="120" autocomplete="off"
+    <input id="fbemail" type="email" maxlength="120" autocomplete="off" aria-label="Email (optional)"
       placeholder="Email (optional, if you want a reply)">
-    <textarea id="fbmsg" rows="6" maxlength="2000"
+    <textarea id="fbmsg" rows="6" maxlength="2000" aria-label="Your feedback or bug report"
       placeholder="What happened? Steps to reproduce help for bugs."></textarea>
-    <div id="fberr"></div>
-    <div id="fbok"></div>
+    <div id="fberr" role="status" aria-live="polite"></div>
+    <div id="fbok" role="status" aria-live="polite"></div>
     <button id="fbsend">Send to the harbourmaster</button>
     <button id="fbclose">Close</button>
   </div></div>

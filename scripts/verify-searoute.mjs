@@ -3,7 +3,7 @@
 // threaded, open water stays a clean direct leg, the world seam is crossed
 // the short way, and the search is deterministic.
 import { seaRoute, seaLeg } from '../src/searoute.js';
-import { isLand, latLonToWorld, worldToLatLon, dxWrap, wrapX } from '../src/earth.js';
+import { exactLand, latLonToWorld, worldToLatLon, dxWrap, wrapX } from '../src/earth.js';
 
 let failed = 0;
 const ok = (cond, msg) => { if (!cond) { console.error('  FAIL:', msg); failed++; } };
@@ -13,15 +13,13 @@ const ok = (cond, msg) => { if (!cond) { console.error('  FAIL:', msg); failed++
 function allSea(route, fx, fz) {
   let ax = fx, az = fz;
   for (let i = 0; i < route.length; i++) {
-    const skipB = i === route.length - 1 ? 600 : 0;
     const dx = dxWrap(ax, route[i].x);
     const len = Math.hypot(dx, route[i].z - az);
-    const n = Math.max(1, Math.ceil(len / 25));
+    const n = Math.max(1, Math.ceil(len / 2));
     for (let s = 0; s <= n; s++) {
       const t = s / n;
-      if (skipB && (1 - t) * len < skipB) continue;
       const ll = worldToLatLon(wrapX(ax + dx * t), az + (route[i].z - az) * t);
-      if (isLand(ll.lat, ll.lon)) return false;
+      if (exactLand(ll.lat, ll.lon)) return false;
     }
     ax = route[i].x; az = route[i].z;
   }
@@ -65,7 +63,7 @@ function allSea(route, fx, fz) {
     let px = a.x, pz = a.z;
     for (const p of r) {
       const dx = dxWrap(px, p.x), len = Math.hypot(dx, p.z - pz);
-      const n = Math.max(1, Math.ceil(len / 25));
+      const n = Math.max(1, Math.ceil(len / 2));
       for (let s = 0; s <= n; s++) {
         const ll = worldToLatLon(wrapX(px + dx * (s / n)), pz + (p.z - pz) * (s / n));
         if (Math.abs(ll.lat - 36) < 1.2 && ll.lon > -6.5 && ll.lon < -4) throughStrait = true;

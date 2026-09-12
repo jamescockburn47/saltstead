@@ -8,6 +8,10 @@ const DB = 'saltstead', STORE = 'meta', KEY = 'game';
 import { acceptLog } from './shiplog.js';
 import { acceptSurvey } from './survey.js';
 import { SEAM_MAX } from './carpenter.js';
+import { acceptCargo } from './town.js';
+import { acceptPortVoyage } from './port-voyage.js';
+import { acceptStory, acceptDiveCounts } from './story.js';
+import { acceptStartingPort } from './starts.js';
 
 const clamp01 = (v, dflt) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : dflt);
 
@@ -27,6 +31,7 @@ export function snapshotSave(ship, skyT, loot = {}) {
     skyT,
     hull: typeof loot.hull === 'string' ? loot.hull : 'sloop',
     faction: loot.faction === 'navy' ? 'navy' : 'pirate',
+    startingPort: acceptStartingPort(loot.startingPort),
     // battle damage rides the save: a refresh must never repair her (the
     // two-stage wreck rule in combat.js has teeth only if crippled persists)
     dmgRig: clamp01(loot.dmgRig, 1),
@@ -36,6 +41,7 @@ export function snapshotSave(ship, skyT, loot = {}) {
     map: loot.map || null,
     lootSeed: loot.lootSeed || 1,
     crew: loot.crew ?? 0,
+    crewExperience: clamp01(loot.crewExperience, 0),
     fleet: loot.fleet || 0,
     log: Array.isArray(loot.log) ? loot.log : [],
     banked: loot.banked || 0,           // consigned to the Locker, forever
@@ -51,11 +57,18 @@ export function snapshotSave(ship, skyT, loot = {}) {
     surveySold: loot.surveySold || 0,   // cells already paid for
     bests: loot.bests || null,          // the brag sheet's record passage
     savedAt: Date.now(),
+    cargo: acceptCargo(loot.cargo),
+    portVoyage: acceptPortVoyage(loot.portVoyage),
+    story: acceptStory(loot.story, loot.won),
+    diveCounts: acceptDiveCounts(loot.diveCounts),
+    checkpoint: acceptVoyage(loot.checkpoint),
+    checkpointName: typeof loot.checkpointName === 'string' ? loot.checkpointName.slice(0, 80) : 'Voyage departure',
+    checkpointReturn: !!loot.checkpointReturn,
   };
 }
 
 // null unless the meta is a well-formed save THIS client can carry
-export function acceptSave(meta) {
+function acceptVoyage(meta) {
   if (!meta || typeof meta !== 'object') return null;
   if (typeof meta.version !== 'number' || meta.version > SAVE_VERSION) return null;
   const s = meta.ship;
@@ -70,6 +83,7 @@ export function acceptSave(meta) {
     // the sloop) — the save only promises a short string
     hull: typeof meta.hull === 'string' ? meta.hull.slice(0, 16) : 'sloop',
     faction: meta.faction === 'navy' ? 'navy' : 'pirate',
+    startingPort: acceptStartingPort(meta.startingPort),
     dmgRig: clamp01(meta.dmgRig, 1),
     dmgHull: clamp01(meta.dmgHull, 1),
     crippled: !!meta.crippled,
@@ -77,6 +91,7 @@ export function acceptSave(meta) {
     map: mapOK ? { seed: m.seed, lat: m.lat, lon: m.lon } : null,
     lootSeed: Number.isFinite(meta.lootSeed) && meta.lootSeed >= 1 ? meta.lootSeed : 1,
     crew: Number.isFinite(meta.crew) && meta.crew >= 0 ? Math.round(meta.crew) : 0,
+    crewExperience: clamp01(meta.crewExperience, 0),
     fleet: Number.isFinite(meta.fleet) && meta.fleet >= 0 ? Math.min(3, Math.round(meta.fleet)) : 0,
     log: acceptLog(meta.log),
     banked: Number.isFinite(meta.banked) && meta.banked >= 0 ? Math.round(meta.banked) : 0,
@@ -96,7 +111,18 @@ export function acceptSave(meta) {
       && Number.isFinite(meta.bests.min))
       ? { kmMin: meta.bests.kmMin, km: meta.bests.km, min: meta.bests.min } : null,
     savedAt: meta.savedAt || 0,
+    cargo: acceptCargo(meta.cargo),
+    portVoyage: acceptPortVoyage(meta.portVoyage),
+    story: acceptStory(meta.story, meta.won),
+    diveCounts: acceptDiveCounts(meta.diveCounts),
   };
+}
+
+export function acceptSave(meta) {
+  const voyage = acceptVoyage(meta);
+  return voyage && { ...voyage, checkpoint: acceptVoyage(meta.checkpoint),
+    checkpointReturn: !!meta.checkpointReturn,
+    checkpointName: typeof meta.checkpointName === 'string' ? meta.checkpointName.slice(0, 80) : 'Voyage departure' };
 }
 
 // ---- IndexedDB plumbing (browser only) ----
@@ -109,7 +135,15 @@ function openDB() {
   });
 }
 
-export async function saveGame(meta) {
+let writeQueue = Promise.resolve();
+export function saveGame(meta) {
+  const copy = structuredClone(meta);
+  const write = writeQueue.then(() => writeGame(copy));
+  // Keep the queue usable after a failed write; callers still receive rejection.
+  writeQueue = write.catch(() => undefined);
+  return write;
+}
+async function writeGame(meta) {
   const db = await openDB();
   await new Promise((res, rej) => {
     const tx = db.transaction(STORE, 'readwrite');

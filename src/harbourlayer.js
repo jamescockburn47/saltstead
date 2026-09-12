@@ -1,3 +1,4 @@
+import { harbourArchitecture } from './harbour-architecture.js';
 // Harbour scene layer: builds each port's waterfront (harbour.js layout)
 // when the ship sails near, disposes it when she stands away — the same
 // stream-in/stream-out discipline as terrain.js (invariant 7). All geometry
@@ -33,6 +34,7 @@ export class HarbourLayer {
       } else if (d > DROP_R && have && have.group) {
         this.scene.remove(have.group);
         have.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        have.disposeMaterials?.();
         this.built.delete(p.id);
       }
     }
@@ -71,17 +73,8 @@ export class HarbourLayer {
     }
 
     // warehouses: gabled blocks — a box body and a 45-degree ridge roof
-    lay.buildings.forEach((b, i) => {
-      const baseY = b.onQuay ? b.y : b.y - 0.6;
-      box(b.w, b.h, b.d, this.walls[i % this.walls.length],
-        b.x, baseY + b.h / 2, b.z, b.yaw);
-      const ridge = new THREE.BoxGeometry(b.w * 0.98, b.d * 0.62, b.d * 0.62);
-      ridge.rotateX(Math.PI / 4);
-      const roof = new THREE.Mesh(ridge, this.roof);
-      roof.position.set(b.x, baseY + b.h + b.d * 0.12, b.z);
-      roof.rotation.y = b.yaw;
-      g.add(roof);
-    });
+    const architecture = harbourArchitecture(p, lay);
+    g.add(architecture.root);
 
     // bollards along the quay lip
     for (const bl of lay.bollards) {
@@ -99,6 +92,6 @@ export class HarbourLayer {
     g.add(lantern);
 
     this.scene.add(g);
-    return { group: g };
+    return { group: g, disposeMaterials: architecture.disposeMaterials };
   }
 }

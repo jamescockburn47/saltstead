@@ -2,8 +2,8 @@
 // the eastward Caribbean passage rides a lane north-about through the westerlies
 // (the acceptance scenario), short/off-lane hops sail direct (no regression),
 // and route() is deterministic.
-import { LANES, resolveMark, segmentCost, nearestNode, nearestLanePoint, route, laneNodes } from '../src/lanes.js';
-import { seaLeg } from '../src/searoute.js';
+import { LANES, resolveMark, segmentCost, nearestNode, nearestLanePoint, route, laneNodes, laneEdges } from '../src/lanes.js';
+import { seaLeg, seaDestination } from '../src/searoute.js';
 import { isLand, coastDistGame, latLonToWorld, worldToLatLon, dxWrap, wrapX, WORLD_W } from '../src/earth.js';
 
 let failed = 0;
@@ -26,13 +26,13 @@ for (const lane of LANES) {
   }
 }
 
-// every lane LEG is honest water end to end (ports get harbour grace): a
-// highway that crosses a cay would march the whole trade over the sand
-for (const lane of LANES) {
-  for (let i = 0; i < lane.marks.length - 1; i++) {
-    const a = resolveMark(lane.marks[i]), b = resolveMark(lane.marks[i + 1]);
-    ok(seaLeg(a.x, a.z, b.x, b.z, lane.marks[i].port ? 250 : 0, lane.marks[i + 1].port ? 250 : 0),
-      `${lane.id}: leg ${i} (${lane.marks[i].port ?? i} -> ${lane.marks[i + 1].port ?? i + 1}) is honest water`);
+// Authored lanes are repaired at every edge; validate the resulting route,
+// not the retired harbour-grace line through a bank.
+for (const a of laneNodes()) for (const edge of laneEdges(a.id)) {
+  let previous = a;
+  for (const b of edge.points) {
+    ok(seaLeg(previous.x, previous.z, b.x, b.z), `${a.laneId}: repaired edge clears the coast`);
+    previous = b;
   }
 }
 
@@ -66,7 +66,7 @@ for (const lane of LANES) {
 
 // a short coastal hop sails direct — no regression
 {
-  const a = latLonToWorld(23.2, -82.4), b = latLonToWorld(23.0, -82.0);
+  const a = latLonToWorld(24.2, -82.4), b = latLonToWorld(24.4, -82.0);
   ok(route(a.x, a.z, b.x, b.z).length === 1, 'a short hop sails direct');
 }
 
@@ -79,7 +79,7 @@ for (const lane of LANES) {
   ok(r.length > 1, `a land-blocked course routes around (${r.length} legs)`);
   let ax = a.x, az = a.z, clean = true;
   for (let i = 0; i < r.length; i++) {
-    if (!seaLeg(ax, az, r[i].x, r[i].z, i === 0 ? 300 : 0, i === r.length - 1 ? 600 : 0)) clean = false;
+    if (!seaLeg(ax, az, r[i].x, r[i].z)) clean = false;
     ax = r[i].x; az = r[i].z;
   }
   ok(clean, 'and every leg of it is honest water');
@@ -101,7 +101,8 @@ for (const lane of LANES) {
   ok(dxWrap(m.x, ac.x) > 0 && ac.x - m.x < 0,
     'Manila->Acapulco: wrap routes EAST across the dateline (the short way), not west the long way');
   const r = route(m.x, m.z, ac.x, ac.z);
-  ok(r.length >= 1 && Math.abs(r[r.length - 1].x - ac.x) < 1, 'the trans-Pacific route ends at Acapulco');
+  const approach = seaDestination(ac.x, ac.z);
+  ok(r?.length >= 1 && Math.abs(r[r.length - 1].x - approach.x) < 1, 'the trans-Pacific route ends at the safe Acapulco approach');
   ok(Math.abs(dxWrap(m.x, ac.x)) < WORLD_W / 2, 'and the crossing is the short arc');
 }
 

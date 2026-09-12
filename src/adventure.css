@@ -1,0 +1,30 @@
+body.adventuring .hud, body.adventuring #minimap, body.adventuring #touchui,
+body.adventuring #helpbtn { display:none !important; }
+#adventure { position:fixed; inset:0; z-index:80; pointer-events:none; color:#fff0cf; font:16px Georgia,serif; }
+.adventure-status { position:absolute; top:20px; left:24px; max-width:calc(100vw - 60px); padding:12px 18px;
+  background:#17282ee8; border-left:3px solid #dbb16b; white-space:pre-line; line-height:1.5; }
+.adventure-hint { position:absolute; bottom:22px; left:50%; transform:translateX(-50%); text-align:center;
+  width:max-content; max-width:90vw; background:#17282ee6; padding:10px 16px; border-radius:4px; line-height:1.5; }
+.adventure-reticle { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font:26px monospace;
+  color:#fff5dc; text-shadow:0 0 3px #000; }
+.adventure-panel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:440px;
+  max-width:85vw; max-height:80vh; overflow:auto; padding:24px; background:#17282ef8; border:1px solid #bb9455;
+  box-shadow:0 12px 80px #0008; pointer-events:auto; border-radius:5px; }
+.adventure-panel h2 { margin:0 0 12px; color:#efcb86; }
+.adventure-panel p { line-height:1.6; }
+.adventure-panel button, .adventure-touch button { background:#385054; color:#fff3d8; border:1px solid #8e8d73;
+  padding:12px; border-radius:4px; font:15px Georgia,serif; cursor:pointer; }
+.adventure-panel button { display:block; margin-top:8px; width:100%; text-align:left; }
+.adventure-panel button:disabled { opacity:.45; cursor:default; }
+.adventure-touch { display:none; }
+.adventure-focus { position:absolute; left:50%; top:66%; transform:translateX(-50%); font:12px Georgia,serif;
+  padding:9px 13px; background:#132d38d9; border-bottom:3px solid transparent;
+  border-image:linear-gradient(90deg,#e7c98c var(--focus),#54686c var(--focus)) 1; letter-spacing:.08em; }
+@media (pointer:coarse) {
+  .adventure-touch { position:absolute; bottom:12px; left:12px; right:12px; display:flex; gap:5px;
+    flex-wrap:wrap; justify-content:center; pointer-events:auto; touch-action:none; }
+  .adventure-touch button { min-width:44px; min-height:44px; }
+  .adventure-hint { bottom:140px; font-size:13px; }
+  .adventure-status { top:10px; left:10px; font-size:13px; }
+}
+.adventuring #story-objective { display: none; }

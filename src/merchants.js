@@ -22,6 +22,7 @@
 // like a hawk on a pigeon, and the encounter gait (earth.js) guarantees the
 // last 400 m happens at human speed.
 
+import { boardingStation } from './boarding-approach.js';
 import { unit2 } from './noise.js';
 import { isLand, coastDistGame, worldToLatLon } from './earth.js';
 import { inZone, zoneOf, DERELICT_ZONES } from './legendfx.js';
@@ -76,7 +77,8 @@ export function cellMerchants(cx, cz) {
     if (!afloat) continue; // a genuinely landlocked cell trades nothing
     const ll = worldToLatLon(x, z);
     let type;
-    if (DERELICT_ZONES.some((zid) => inZone(ll.lat, ll.lon, zid))) {
+    const legendOrigin = DERELICT_ZONES.find(zid => inZone(ll.lat, ll.lon, zid)) || null;
+    if (legendOrigin) {
       type = 'derelict'; // nobody TRADES through the dead waters any more
     } else {
       const tr = unit2(cx * 7.7 + i * 13, cz * 5.3 + i * 7);
@@ -84,6 +86,7 @@ export function cellMerchants(cx, cz) {
     }
     out.push({
       id: `m-${cx}-${cz}-${i}`,
+      legendOrigin,
       type,
       role: ROLE[type] || 'traffic',
       x, z,
@@ -118,6 +121,7 @@ export function zoneDerelicts(zid = 'bermuda-triangle') {
     if (isLand(ll.lat, ll.lon)) continue;
     out.push({
       id: `drl-${zid}-${i}`,
+      legendOrigin: zid,
       type: 'derelict',
       x, z,
       yaw: unit2(i * 17.1 + salt, 7.7) * Math.PI * 2,
@@ -203,11 +207,13 @@ export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = 
       // warship rakes; she does not ram (collide.js makes ramming REAL now,
       // and it would cost her as much as you).
       const at = Math.atan2(px - m.x, pz - m.z);
-      const close = d < NAVY_STANDOFF;
-      const err = wrapPi(at + (close ? Math.PI / 2 : 0) - m.yaw);
+      const close = d < (m.boardQuarry ? 22 : NAVY_STANDOFF);
+      const station = m.boardQuarry && m.boardTarget && d < 160 ? boardingStation(m, m.boardTarget) : null;
+      const err = wrapPi((station ? station.yaw : at + (close ? Math.PI / 2 : 0)) - m.yaw);
       m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
-      const want = close ? spec.cruise : spec.panic;
-      m.speed += (want * speedMult - m.speed) * Math.min(1, dt * 0.5);
+      const want = station ? Math.min(spec.panic, station.speed) * Math.max(0, Math.cos(err))
+        : m.boardQuarry && d < 90 ? 2.2 : close ? spec.cruise : spec.panic;
+      m.speed += (want * speedMult - m.speed) * Math.min(1, dt * (station ? 2 : 0.5));
     } else if (wants === 'flee' && !m.routed && d < FLEE_R) {
       const away = Math.atan2(m.x - px, m.z - pz);
       const err = wrapPi(away - m.yaw);

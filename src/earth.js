@@ -194,6 +194,21 @@ function rayCastInside(idx, lat, lon) {
 }
 
 // ---------- land / coast ----------
+// Navigation consumes the same decoded coastline as the terrain. Expose edges,
+// never a second simplified land mask; omit the map's antimeridian stubs.
+export function eachCoastSegment(cb) {
+  for (let i = 0; i < LAND.pointCount; i++) {
+    const j = LAND.edgeEnd(i);
+    const ax = LAND.coords[i * 2] / COORD_SCALE, ay = LAND.coords[i * 2 + 1] / COORD_SCALE;
+    const bx = LAND.coords[j * 2] / COORD_SCALE, by = LAND.coords[j * 2 + 1] / COORD_SCALE;
+    if (Math.abs(ax - bx) <= 180) cb(ax, ay, bx, by);
+  }
+}
+
+export function exactLand(lat, lon) {
+  return nearestDeg(LAND, lat, lon, 3) === null ? maskLand(lat, lon) : rayCastInside(LAND, lat, lon);
+}
+
 const landMemo = new Map();
 export function isLand(lat, lon) {
   const near = nearestDeg(LAND, lat, lon, 3);

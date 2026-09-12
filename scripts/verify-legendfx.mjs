@@ -4,7 +4,7 @@
 // ledger decays to a floor, and the Dutchman keeps her weather.
 import { LEGENDS } from '../src/legends.js';
 import {
-  ZONE_R, legendAt, inZone, triangleDepth, compassJitter, TRIANGLE_GLOOM,
+  ZONE_R, zoneOf, legendAt, inZone, triangleDepth, compassJitter, TRIANGLE_GLOOM,
   whirlpoolPull, WHIRL_RIM, WHIRL_CORE, deadAir, bankable,
   diveRoll, DIVE_DECAY, DIVE_FLOOR, ELDORADO_GOLD,
   dutchmanSails, dutchmanCargo, dutchmanPos, DUTCHMAN_SPEED,
@@ -23,9 +23,10 @@ const ok = (cond, msg) => { if (!cond) { console.error('  FAIL:', msg); failed++
       ok(!ZONE_R[l.id], `${l.id} is the port system's business, not a zone`);
     } else {
       ok(ZONE_R[l.id] > 100, `${l.id} has a workable zone (${ZONE_R[l.id] || 'none'})`);
-      const hit = legendAt(l.lat, l.lon);
+      const station = zoneOf(l.id);
+      const hit = legendAt(station.lat, station.lon);
       ok(hit && hit.legend.id === l.id, `standing on ${l.id} finds ${l.id}`);
-      ok(inZone(l.lat, l.lon, l.id), `inZone agrees for ${l.id}`);
+      ok(inZone(station.lat, station.lon, l.id), `inZone agrees for ${l.id}`);
     }
   }
   ok(legendAt(45, -35) === null, 'the mid-Atlantic is honest water');
@@ -132,8 +133,8 @@ ok(ELDORADO_GOLD > 1500, 'the gilded city out-pays any chest');
     for (const id of fam) {
       ok(LEGENDS.some((l) => l.id === id), `family member ${id} is a real legend row`);
       ok(ZONE_R[id] > 0, `${id} has a working zone`);
-      ok(inZone(LEGENDS.find((l) => l.id === id).lat, LEGENDS.find((l) => l.id === id).lon, id),
-        `${id}'s own geography is inside its zone`);
+      ok(inZone(zoneOf(id).lat, zoneOf(id).lon, id),
+        `${id}'s actionable sea station is inside its zone`);
     }
   }
   ok(WHIRL_ZONES.length >= 3 && KRAKEN_ZONES.length >= 2 && DRAGON_ZONES.length >= 2,

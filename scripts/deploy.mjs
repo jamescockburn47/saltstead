@@ -64,9 +64,15 @@ if (!has('--no-bump')) {
   else if (has('--minor')) { min++; pat = 0; }
   else pat++;
   newVersion = `${maj}.${min}.${pat}`;
+  const lockUrl = new URL('../package-lock.json', import.meta.url);
+  const lock = JSON.parse(readFileSync(lockUrl, 'utf8'));
+  if (!lock.packages?.['']) die('package-lock.json has no root package');
+  lock.version = newVersion;
+  lock.packages[''].version = newVersion;
   writeFileSync(pkgUrl, text.replace(m[0], `"version": "${newVersion}"`));
+  writeFileSync(lockUrl, JSON.stringify(lock, null, 2) + '\n');
   console.log(`\n▶ version ${m[1]}.${m[2]}.${m[3]} → ${newVersion}`);
-  run(`git commit -m "chore(release): v${newVersion}" -- package.json`);
+  run(`git commit -m "chore(release): v${newVersion}" -- package.json package-lock.json`);
 }
 
 // ---- 4. push, then deploy ----------------------------------------------------

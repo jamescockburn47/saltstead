@@ -1,12 +1,12 @@
 // verify-combat: broadsides bear off the beam only, gunnery falls off with
 // range, damage states are bounded and legible (chain slows, round sinks),
-// the autobattle is deterministic and respects weight of numbers, and the
+// hands-on boarding is covered by verify-adventure, and the
 // repair/founder ledger stays sane.
 import {
   GUN_RANGE, BROADSIDE_ARC, RELOAD_BASE, SHOT_KINDS,
   reloadTime, beamBearing, inArc, hitChance, rollHit,
   newHullState, applyShot, speedFactor, isSinking, salvageValue,
-  boardingOdds, autoBattle, founderCost, repairCost, wreckSpoils,
+  founderCost, repairCost, wreckSpoils,
   CRIPPLED_HULL, WRECK_KEEP,
 } from '../src/combat.js';
 
@@ -76,23 +76,7 @@ ok(hitChance(120) > hitChance(200), 'closer is better');
 // salvage: most of a sunk cargo goes to the bottom
 ok(salvageValue(200) < 120 && salvageValue(200) > 50, 'a fraction floats');
 
-// the autobattle: deterministic, weight of numbers, losses bounded
-{
-  ok(boardingOdds(10, 2) > 0.75, 'ten hands against two is near a sure thing');
-  ok(boardingOdds(0, 8) < 0.25, 'a lone captain against a navy crew is folly');
-  ok(boardingOdds(5, 5) > 0.3 && boardingOdds(5, 5) < 0.7, 'even crews is a coin worth weighing');
-  let wonStrong = 0, wonWeak = 0;
-  for (let s = 1; s <= 300; s++) {
-    const a = autoBattle(s, 10, 2), b = autoBattle(s, 10, 2);
-    ok(a.won === b.won && a.losses === b.losses, s < 5 ? `battle ${s} deterministic` : 'battle deterministic');
-    if (a.won) wonStrong++;
-    if (autoBattle(s, 1, 8).won) wonWeak++;
-    ok(a.losses <= 10 && a.losses >= 0, 'losses stay bounded');
-    ok(autoBattle(s, 0, 8).losses === 0, 'a crewless boarding risks only the captain\u2019s pride');
-  }
-  ok(wonStrong > 240, `the strong mostly win (${wonStrong}/300)`);
-  ok(wonWeak < 90, `the weak mostly lose (${wonWeak}/300)`);
-}
+// Hands-on boarding is covered by verify-adventure.mjs.
 
 // the ledger: foundering hurts, repairs bill by what's missing
 ok(founderCost(900) === 300, 'a third of the chest goes to the fishes');
@@ -118,4 +102,4 @@ ok(founderCost(900) === 300, 'a third of the chest goes to the fishes');
 }
 
 if (failed) { console.error(`verify-combat: ${failed} FAILED`); process.exit(1); }
-console.log('verify-combat: OK — broadsides bear off the beam, damage states legible, autobattle deterministic');
+console.log('verify-combat: OK — broadsides bear off the beam, damage states legible, boarding covered by verify-adventure');

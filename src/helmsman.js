@@ -42,10 +42,10 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // over the leg — without this the Gulf Stream lands a Boston course in Nova
 // Scotia. Both speeds ride the same gait, so the raw values keep the truth.
 export function helmOrder(yaw, x, z, tx, tz, windFrom, t = 0, skill = 1, sheets = 1,
-  set = null, speedMs = 0) {
+  set = null, speedMs = 0, arriveRadius = ARRIVE_R) {
   const dxw = dxWrap(x, tx); // shortest east-west delta across the world seam
   const dist = Math.hypot(dxw, tz - z);
-  if (dist <= ARRIVE_R) {
+  if (dist <= arriveRadius) {
     return { rudder: 0, trim: 0, arrived: true, tacking: false };
   }
   // the aim-off: displace the steering mark up-current by the leg's expected
@@ -82,6 +82,7 @@ export function helmOrder(yaw, x, z, tx, tz, windFrom, t = 0, skill = 1, sheets 
     trim: sheets >= 1 ? optimal : Math.round(optimal / TRIM_NOTCH) * TRIM_NOTCH,
     arrived: false,
     tacking,
+    heading: want,
   };
 }
 
@@ -91,15 +92,18 @@ export function helmOrder(yaw, x, z, tx, tz, windFrom, t = 0, skill = 1, sheets 
 // `arrived` is true ONLY at the final waypoint; `next` is the (possibly advanced)
 // index for the caller to keep.
 export function helmRoute(ship, route, i, windFrom, t = 0, skill = 1, sheets = 1,
-  set = null, speedMs = 0) {
+  set = null, speedMs = 0, clear = null) {
   if (!route || route.length === 0) return { rudder: 0, trim: 0, arrived: true, tacking: false, next: 0 };
   let idx = Math.max(0, Math.min(i, route.length - 1));
   while (idx < route.length - 1) {
     const m = route[idx];
-    if (Math.hypot(dxWrap(ship.x, m.x), m.z - ship.z) <= ARRIVE_R) idx++;
+    const next = route[idx + 1];
+    if (Math.hypot(dxWrap(ship.x, m.x), m.z - ship.z) <= (clear ? 25 : ARRIVE_R)
+      && (!clear || clear(ship.x, ship.z, next.x, next.z))) idx++;
     else break;
   }
   const m = route[idx];
-  const o = helmOrder(ship.yaw, ship.x, ship.z, m.x, m.z, windFrom, t, skill, sheets, set, speedMs);
+  const radius = clear ? (idx === route.length - 1 ? 50 : 0) : ARRIVE_R;
+  const o = helmOrder(ship.yaw, ship.x, ship.z, m.x, m.z, windFrom, t, skill, sheets, set, speedMs, radius);
   return { ...o, next: idx, arrived: o.arrived && idx === route.length - 1 };
 }

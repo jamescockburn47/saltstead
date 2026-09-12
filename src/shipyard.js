@@ -47,7 +47,7 @@ export const HULLS = [
         + 'set a course on the chart, and he sails her while you work the '
         + 'deck and the guns. Boarding parties and prize crews come with '
         + 'bigger hulls \u2014 that is what the ladder is FOR.',
-      'Nobody dies in Saltstead, but the sea keeps accounts. Holed through '
+      'Boarding can kill your captain: save at a port inn. At sea, holed through '
         + 'once, the crew heaves a THIRD of your gold overboard and she limps '
         + 'on, CRIPPLED. Holed through again before a yard mends her, she '
         + 'SINKS: the longboat lands the crew, your map, and a tenth of the '

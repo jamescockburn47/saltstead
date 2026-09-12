@@ -1,3 +1,6 @@
+import { StoryRuntime } from './story-runtime.js';
+import { storyHullAccess } from './story.js';
+import { updateLegendActions, resetLegendActions } from './legend-actions.js';
 // Saltstead — the game loop lives here.
 // One planet, one sloop (so far), wind, waves, a walkable moving deck, a
 // helm, guns, the trade lanes, the legends, and a third-person camera.
@@ -8,7 +11,7 @@ import * as THREE from 'three';
 import { Ocean } from './ocean.js';
 import { buildShip, buildHand } from './ship.js';
 import { buildCaptain } from './captain.js';
-import { isWarden, loadAuth, displayName } from './identity.js';
+import { isWarden, loadAuth } from './identity.js';
 import { FoamLayer } from './foamlayer.js';
 import { SkyFx } from './skyfx.js';
 import {
@@ -17,7 +20,7 @@ import {
 import { oarMode, oarPosts, oarLength, oarStroke, towOffset } from './oars.js';
 import { frameFor, clampToDeck, localToWorld, gunPosts, holdFor, crewPosts } from './shipframe.js';
 import { CABLE_DEPTH, canLetGo, snubSpeed, swingToWind } from './anchor.js';
-import { helmOrder, helmRoute } from './helmsman.js';
+import { pilotOrder, pilotClearance, safeHullMove } from './helm-pilot.js';
 import { route as laneRoute } from './lanes.js';
 import { seaLeg } from './searoute.js';
 import { windAt } from './wind.js';
@@ -67,7 +70,7 @@ import { FlockLayer } from './flocklayer.js';
 import { flockGate } from './wildlife.js';
 import { FleetLayer } from './fleetlayer.js';
 import { canTakePrize, START_CREW, PRIZE_CREW, MIN_CREW, FLEET_MAX } from './fleet.js';
-import { canBoard, lootRoll, chestRoll } from './plunder.js';
+import { lootRoll, chestRoll } from './plunder.js';
 import { findDigSite, digDist, DIG_RADIUS, DIG_TIME } from './treasure.js';
 import {
   latLonToWorld, worldToLatLon, coastDistGame, elevation, gaitFactor, COAST_CAP,
@@ -93,38 +96,47 @@ import { canSight, takeSight, sightText } from './navigation.js';
 import { StarChartUI } from './starchartui.js';
 import { LogUI } from './logui.js';
 import { TYPES, NAVY_SHOAL, LOOKOUT_R, compassPoint } from './merchants.js';
-import { factionOf, canBoardType, signalAnswer, escortBerth, homeAnchorage } from './faction.js';
+import { factionOf, canBoardType, signalAnswer, escortBerth } from './faction.js';
+import { startingAnchorage } from './starts.js';
+import { setupStartChooser } from './start-ui.js';
 import { LIVERIES } from './livery.js';
 import { collideShips, ramSeverity } from './collide.js';
 import {
   GUN_RANGE, reloadTime, beamBearing, inArc, rollHit, newHullState, applyShot,
-  speedFactor, isSinking, NAVY_RELOAD, autoBattle, boardingOdds, founderCost,
+  speedFactor, isSinking, NAVY_RELOAD, founderCost,
   wreckSpoils, CRIPPLED_HULL,
   repairCost,
 } from './combat.js';
 import {
   legendAt, triangleDepth, compassJitter, TRIANGLE_GLOOM, whirlpoolPull,
-  WHIRL_RIG_RATE, deadAir, DIVE_TIME, diveRoll, EXPEDITION_TIME, ELDORADO_GOLD,
-  dutchmanSails, dutchmanCargo, DUTCHMAN_SPEED, zoneOf,
-  WHIRL_ZONES, DEADAIR_ZONES, KRAKEN_ZONES, DRAGON_ZONES, DIVE_ZONES,
+  WHIRL_RIG_RATE, deadAir, DIVE_TIME, EXPEDITION_TIME,
+  dutchmanSails, dutchmanCargo, zoneOf,
+  WHIRL_ZONES, DEADAIR_ZONES, KRAKEN_ZONES, DRAGON_ZONES,
   STORM_ZONES, STORM_GLOOM, STORM_WIND_MULT,
-  ROC_GOLD, WHALE_RAM_S, WHALE_RAM_HULL, SELKIE_DWELL_S,
+  ROC_GOLD,
 } from './legendfx.js';
 import {
   newKraken, stepKraken, shootKrakenArm, krakenDrag, krakenOver, KRAKEN_LOOT,
   newDragon, stepDragon, dragonVulnerable, woundDragon, dragonGone, DRAGON_RAKE,
-  DRAGON_HIT, HOARD_GOLD, HOARD_REACH,
+  DRAGON_HIT, HOARD_GOLD,
 } from './monsters.js';
 import { CombatLayer } from './combatlayer.js';
 import { MonsterLayer } from './monsterlayer.js';
 import { LegendLayer } from './legendlayer.js';
 import { unit2 } from './noise.js';
 import { installKiosk } from './kiosk.js';
-import { gatherContext, submitFeedback } from './feedback.js';
+import { feedbackOpen, setupFeedback } from './feedback-ui.js';
 import { moodFor } from './shanties.js';
 import { ShantyBox } from './shantybox.js';
 import { TitleScene } from './titlescene.js';
 import { runShowreel, stopShowreel } from './showreel.js';
+import { Adventure } from './adventure.js';
+import { resumeSnapshot } from './voyage-checkpoint.js';
+import { acceptPortVoyage, advanceCommission } from './port-voyage.js';
+import { updateGrapples } from './boarding-watch.js';
+import { recruitExperience } from './boarding-skill.js';
+import { TOWNS, acceptCargo } from './town.js';
+import { encounterAllowed, encounterBerth, ENCOUNTER_INTERVAL } from './encounters.js';
 
 // swallow the browser's own chrome gestures + auto-fullscreen on first touch
 installKiosk();
@@ -141,7 +153,9 @@ class Game {
   // save: an acceptSave()-vetted meta or null; auth: the identity blob;
   // newFaction: the side chosen at the title for a FRESH voyage (a continue
   // reads its flag from the save; old saves read as pirates)
-  constructor(save = null, auth = null, newFaction = null) {
+  constructor(save = null, auth = null, newFaction = null, departure = null) {
+    const recovering = !!save?.checkpointReturn;
+    save = resumeSnapshot(save);
     this.auth = auth;
     // the flag you sail under (faction.js): the pirate's edge is her own
     // hull — speed and plunder; the navy's is the squadron — the G signal
@@ -192,9 +206,11 @@ class Game {
     this.harbours = new HarbourLayer(this.scene);
     this.shoreDecor = new ShoreDecorLayer(this.scene); // trees + hamlets by latitude
 
-    // each side weighs anchor in its own home waters (faction.js): the
-    // black flag off Port Royal, the King's commission out of Bristol
-    this.home = homeAnchorage(this.faction);
+    // Fresh voyages use the chosen safe anchorage; continuation restores the
+    // saved ship below. Home waters remain Port Royal or Spithead by flag.
+    this.home = save ? startingAnchorage(save.startingPort, this.faction)
+      : (departure || startingAnchorage(null, this.faction));
+    this.startingPort = this.home.id;
     const spawn = latLonToWorld(this.home.lat, this.home.lon);
     this.ship = newShipState(spawn.x, spawn.z);
     this.ship.yaw = this.home.yaw;
@@ -463,6 +479,8 @@ class Game {
     // hand aboard and she sails there (helmsman.js) while you work the deck
     this.course = null;
     this.route = null;
+    this.helmStopped = false;
+    this.autoSweeps = false;
     this.routeLeg = 0;
     this.handbackMode = null; // the helm watch's last verdict (helmwatch.js)
     this.handbackReason = '';
@@ -473,14 +491,20 @@ class Game {
         return;
       }
       const w = latLonToWorld(lat, lon);
-      this.course = { x: w.x, z: w.z };
-      this.route = laneRoute(this.ship.x, this.ship.z, w.x, w.z);
+      const route = laneRoute(this.ship.x, this.ship.z, w.x, w.z, pilotClearance(this.spec));
+      if (!route?.length) {
+        this.say('NO SAFE SEA ROUTE — choose reachable water or a harbour approach. The existing course is unchanged.', 8);
+        return;
+      }
+      this.route = route;
+      this.course = { ...route[route.length - 1] };
+      this.helmStopped = false;
+      this.autoSweeps = false;
       this.routeLeg = 0;
-      // if the course is set from within pilotage water, don't let the helm
-      // watch belay it on the spot — she may take the ship OUT (rearms once she
-      // reaches open water; a coast met later still hands back)
+      // Retain the departure flag for voyage context; it no longer exempts
+      // harbour routes from coastline safety.
       this.courseFromPilotage = this.coastDist < PILOT_R;
-      this.maps.course = { lat, lon };
+      this.maps.course = worldToLatLon(this.course.x, this.course.z);
       // the chart inks the whole laid road, and the log reads the ROUTED
       // distance — round the capes, not through them
       this.maps.routeLL = this.route.map((p) => worldToLatLon(p.x, p.z));
@@ -495,6 +519,9 @@ class Game {
       this.say(`COURSE SET — the helmsman lays her for the ${compassPoint(this.ship.x, this.ship.z, this.ship.x + dxw, w.z)}, `
         + `${Math.max(1, Math.round(d / 1000))} km by the log${legs}${watch} (C belays it; the wheel overrides)`, 8);
       this.logEvent('Set a course on the chart — a hand takes the helm');
+      if (Math.hypot(dxWrap(w.x, this.course.x), w.z - this.course.z) > 5) {
+        this.say('COURSE SET to safe water off the selected shore — the chart marks the actual approach.', 8);
+      }
       // the passage begins: the watch bill's bells (watchbill.js) strike
       // while she sails this course in open water; arrival makes the brag
       // sheet if the road was long enough
@@ -607,6 +634,25 @@ class Game {
 
     this.t = 0;
     this.last = performance.now();
+    this.cargo = acceptCargo(save?.cargo);
+    this.crewExperience = save?.crewExperience || 0;
+    this.portVoyage = acceptPortVoyage(save?.portVoyage);
+    this.storyRuntime = new StoryRuntime(this, save);
+    this.dutchmanTaken = this.story.completed.includes('flying-dutchman');
+    this.selkieJoined = this.story.completed.includes('selkie-skerries');
+    this.checkpointName = save?.checkpointName || `${this.home.name} departure`;
+    this.checkpoint = save?.checkpoint || this.snapshot();
+    this.encounterClock = 90;
+    this.adventure = new Adventure(this);
+    this.checkpointReturn = false;
+    if (recovering) {
+      this.logEvent(`Returned to ${this.checkpointName} after a lost or interrupted boarding.`);
+      this.persist();
+    }
+    const shoreButton = document.createElement('button');
+    shoreButton.id = 'portashore'; shoreButton.textContent = 'Take the tender ashore · explore the town';
+    shoreButton.addEventListener('click', () => this.adventure.ashore(this.port.haven));
+    this.portui.btnLeave.before(shoreButton);
     if (!save) {
       this.logEvent(`Weighed anchor off ${this.home.name} under ${this.fac.tag} \u2014 the voyage begins`);
       // a fresh captain gets the survival doctrine before the sea does
@@ -684,18 +730,28 @@ class Game {
   }
 
   // the one-slot solo save (save.js); fire-and-forget, losses cost seconds
-  persist() {
-    saveGame(snapshotSave(this.ship, this.t + this.dayStart, {
+  snapshot() {
+    if (this.recoverySave) return this.recoverySave;
+    return snapshotSave(this.ship, this.t + this.dayStart, {
       gold: this.gold, map: this.treasureMap, lootSeed: this.lootSeed,
       crew: this.crew, fleet: this.fleet.size(), log: this.log,
+      crewExperience: this.crewExperience,
       banked: this.banked, won: this.won, hull: this.hullId,
-      faction: this.faction,
+      faction: this.faction, startingPort: this.startingPort,
       dmgRig: this.hull.rig, dmgHull: this.hull.hull, crippled: this.crippled,
       anchorDown: this.anchorDown,
       heat: this.heat, gunnery: this.gunnery, morale: this.morale,
       fishCatch: this.fishCatch, seamWear: this.seamWear, seamsOpen: this.seamsOpen,
       surveyed: this.surveyed, surveySold: this.surveySold, bests: this.bests,
-    })).catch(() => {});
+      cargo: this.cargo, checkpoint: this.checkpoint, checkpointName: this.checkpointName,
+      portVoyage: this.portVoyage, story: this.story, diveCounts: this.diveCounts,
+      checkpointReturn: this.checkpointReturn,
+    });
+  }
+  persist() {
+    const pending = saveGame(this.snapshot());
+    pending.catch(() => this.say('Voyage save failed — progress is not safely stored. Try the inn again.', 10));
+    return pending;
   }
 
   say(text, secs = 5) { this.toast = { text, until: this.t + secs }; }
@@ -710,7 +766,7 @@ class Game {
   // ---- port transactions (the plunder economy's first sink) ----
   refreshPort() {
     this.portui.refresh(this.gold, this.crew, this.fleet.size(), this.hull,
-      this.hullId, this.port.haven);
+      this.hullId, this.port.haven, this.story);
   }
 
   sellPrizes() {
@@ -733,6 +789,7 @@ class Game {
   hireHand() {
     if (!canHire(this.gold, this.crew, this.hullDef.berths)) return;
     this.gold -= HAND_COST;
+    this.crewExperience = recruitExperience(this.crewExperience, this.crew);
     this.crew++;
     this.say(`A hand signs articles \u2014 ${this.crew} aboard`, 4);
     this.logEvent(`Signed on a hand at ${this.port.haven.name} (${HAND_COST} doubloons)`);
@@ -742,7 +799,7 @@ class Game {
 
   // the yard bills by what's missing (combat.js repairCost)
   repairShip() {
-    const cost = repairCost(this.hull);
+    const cost = Math.ceil(repairCost(this.hull) * this.storyMods.repairCost);
     if (cost <= 0 || this.gold < cost) return;
     this.gold -= cost;
     this.hull.rig = 1; this.hull.hull = 1;
@@ -757,6 +814,8 @@ class Game {
   buyShip() {
     const deal = buyHull(this.gold, this.hullId);
     if (!deal) return;
+    const access = storyHullAccess(this.story, deal.hull, this.hullId);
+    if (!access.allowed) { this.say(access.reason + ' Open Story (F2) for objectives.', 8); return; }
     const def = hullById(deal.hull);
     this.gold = deal.gold;
     this.setHull(def);
@@ -847,7 +906,7 @@ class Game {
   // longboat ahead on her tow line for the deep ones. Rebuilt when the
   // sweeps ship or stow, the muster changes, or the hull is swapped.
   refreshOarFx() {
-    const want = this.oars ? `${this.hullId}:${Math.min(this.crew, 13)}` : '';
+    const want = (this.oars || this.autoSweeps) ? `${this.hullId}:${Math.min(this.crew, 13)}` : '';
     if (this._oarKey === want) return;
     this._oarKey = want;
     if (this.oarFx) {
@@ -862,7 +921,7 @@ class Game {
       }
       this.oarFx = null;
     }
-    if (!this.oars) return;
+    if (!this.oars && !this.autoSweeps) return;
     if (!this.oarMat) {
       this.oarMat = new THREE.MeshPhongMaterial({ color: 0x6b4a2f, flatShading: true });
     }
@@ -1142,6 +1201,7 @@ class Game {
   }
 
   putIn() {
+    document.getElementById('portashore').hidden = !TOWNS[this.port.haven.id];
     this.portui.show(this.port.haven);
     this.refreshPort();
     this.logEvent(`Put in at ${this.port.haven.name}`);
@@ -1211,6 +1271,7 @@ class Game {
     // the longboat makes the nearest port; she lies to anchor just offshore
     const w = latLonToWorld(port.lat, port.lon);
     const spot = this.findAnchorage(w.x, w.z) || w;
+    resetLegendActions(this);
     this.ship.x = spot.x; this.ship.z = spot.z;
     this.ship.speed = 0; this.ship.rudder = 0;
     this.navyCool.clear();
@@ -1375,6 +1436,8 @@ class Game {
     if (this.mode === 'below') this.goUp();
     if (this.mode !== 'walk') return;
     this.mode = 'helm';
+    this.helmStopped = false;
+    this.autoSweeps = false;
     this.cap.x = this.shipFrame.helm.x; this.cap.z = this.shipFrame.helm.z + 0.6;
     this.cap.facing = 0; // face the bow
     // a longer hull needs a longer look — and the look must clear the main
@@ -1425,6 +1488,7 @@ class Game {
       return;
     }
     if (this.diveReady && this.diveTimer <= 0) {
+      this.diveSite = this.zone.legend.id;
       this.diveTimer = DIVE_TIME;
       this.say('The divers go over the side\u2026');
       return;
@@ -1503,13 +1567,15 @@ class Game {
       const hit = HARBOURED.find((p) => p.name.toLowerCase().includes(q))
         || LEGENDS.find((l) => l.name.toLowerCase().includes(q) || l.id.includes(q));
       if (!hit) { this.say(`No port or legend answers to "${latOrName}"`, 5); return false; }
-      lat = hit.lat; lon = hit.lon;
+      const station = zoneOf(hit.id) || hit;
+      lat = station.lat; lon = station.lon;
     }
     if (typeof lat !== 'number' || typeof lon !== 'number'
       || !Number.isFinite(lat) || !Number.isFinite(lon)) {
       this.say('goTo wants (lat, lon) in degrees, or a port/legend name', 5);
       return false;
     }
+    this.storyRuntime?.reset(); this.boardAttempt = null; this.enemyGrapple = null;
     const w = latLonToWorld(lat, Math.max(-180, Math.min(180, lon)));
     // spiral out for sailable water: prefer close-in, settle for any depth
     let spot = null;
@@ -1523,6 +1589,7 @@ class Game {
       }
     }
     if (!spot) { this.say('No sailable water within reach of that spot', 5); return false; }
+    resetLegendActions(this);
     this.ship.x = spot.x; this.ship.z = spot.z;
     this.ship.speed = 0; this.ship.rudder = 0;
     this.course = null; this.route = null; this.maps.course = null;
@@ -1545,6 +1612,7 @@ class Game {
       this.say('Open the chart (M) and SHIFT-CLICK anywhere — the far writ takes her there', 6);
       return;
     }
+    resetLegendActions(this);
     this.ship.x = wrapX(this.course.x);
     this.ship.z = this.course.z;
     this.ship.speed = 0;
@@ -1563,6 +1631,7 @@ class Game {
     if (!this.course) return;
     this.course = null;
     this.route = null;
+    this.autoSweeps = false;
     this.routeLeg = 0;
     this.maps.course = null;
     this.passage = null; // a struck course makes no brag sheet
@@ -1577,7 +1646,7 @@ class Game {
   // the live reload: crew size (combat.js), drilled gunnery (gundrill.js),
   // and the ship's temper (yarns.js) — one truth for all three batteries
   reload() {
-    return drillReload(reloadTime(this.crew), this.gunnery) * moraleReload(this.morale);
+    return drillReload(reloadTime(this.crew), this.gunnery) * moraleReload(this.morale) * this.storyMods.reload;
   }
 
   // the boarding weight: a happy ship boards a shade heavier
@@ -1787,7 +1856,7 @@ class Game {
     const souls = raftSouls(this.idh(o.id));
     let joined = 0, grateful = 0;
     for (const s of souls) {
-      if (s.join && this.crew < this.hullDef.berths) { this.crew++; joined++; } else grateful++;
+      if (s.join && this.crew < this.hullDef.berths) { this.crewExperience = recruitExperience(this.crewExperience, this.crew); this.crew++; joined++; } else grateful++;
     }
     const purse = grateful * GRATITUDE;
     this.gold += purse;
@@ -1886,6 +1955,7 @@ class Game {
       const s = shootKrakenArm(this.kraken);
       if (!s.hit) return;
       this.gunCool = this.reload();
+      this.storyRuntime.markShot();
       const arm = this.muzzlePos(this.shotSeed % 2 ? 1 : -1);
       this.combatFx.fire(arm, { x: arm.x + (this.shotSeed % 2 ? 12 : -12), z: arm.z }, true);
       this.shotSeed++;
@@ -1900,6 +1970,7 @@ class Game {
       const dist = Math.hypot(dp.x - this.ship.x, dp.z - this.ship.z);
       if (dist < GUN_RANGE && dp.alt < 30) {
         this.gunCool = this.reload();
+      this.storyRuntime.markShot();
         const hit = unit2(this.shotSeed * 1.51, 88.3) < DRAGON_HIT;
         const b = beamBearing(this.ship.yaw, dp.x - this.ship.x, dp.z - this.ship.z);
         this.combatFx.fire(this.muzzlePos(b.side), { x: dp.x, z: dp.z }, !hit);
@@ -1911,6 +1982,7 @@ class Game {
             // talons tore from the last ship that fought back
             this.gold += ROC_GOLD;
             this.won.push('roc');
+            this.storyRuntime.award({site: 'roc', action: 'driven-off'});
             this.say(`A TELLING HIT \u2014 THE ROC screams and drops her plunder: ${ROC_GOLD} doubloons rain into the sea beside you!`, 8);
             this.logEvent(`Drove off the Roc \u2014 ${ROC_GOLD} doubloons of dropped plunder`);
             this.persist();
@@ -1952,6 +2024,7 @@ class Game {
       return;
     }
     this.gunCool = this.reload();
+      this.storyRuntime.markShot();
     if (target.ghost) {
       this.shotSeed++;
       this.combatFx.fire(this.muzzlePos(b.side),
@@ -1994,33 +2067,24 @@ class Game {
     }
   }
 
-  boardPrize() {
+  boardPrize(wonFight = false, alongsideReady = false) {
     const prize = this.boardable;
+    if (!prize || this.merchants.looted.has(prize.id)) return;
     const type = TYPES[prize.m.type] || TYPES.trader;
-
-    // an armed ship doesn't strike her colours — the crews fight it out
-    // (combat.js autoBattle): the player's job was DELIVERING the boarding
-    if (type.armed && !prize.m.routed) {
-      // the ship's temper weighs the boarding (yarns.js moraleBoard)
-      const battle = autoBattle(this.lootSeed, this.effCrew(), type.crew);
-      this.lootSeed++;
-      if (battle.losses > 0) this.crew = Math.max(0, this.crew - battle.losses);
-      if (!battle.won) {
-        this.merchants.rout(prize.id);
-        this.morale = moveMorale(this.morale, -0.06);
-        const crew = prize.m.type === 'raider' ? 'her cut-throats' : 'her marines';
-        this.say(battle.losses > 0
-          ? `REPELLED \u2014 ${crew} hold the rail; ${battle.losses} of your hands lost. She breaks off.`
-          : `REPELLED \u2014 ${crew} hold the rail. She breaks off the fight.`, 7);
-        this.logEvent(`Boarded ${prize.m.type === 'raider' ? 'a pirate raider' : 'a navy corvette'} and was repelled`);
-        this.persist();
-        return;
+    if (!wonFight && !alongsideReady) {
+      if (!this.boardAttempt) {
+        this.boardAttempt = { id: prize.id, elapsed: 0 };
+        this.say('GRAPPLES OUT — hold a matched course alongside for five seconds. Either ship can break away.', 6);
       }
-      this.say(battle.losses > 0
-        ? `Her deck is YOURS \u2014 it cost ${battle.losses} hand${battle.losses > 1 ? 's' : ''}\u2026`
-        : 'Her deck is YOURS \u2014 the marines throw down their arms!', 5);
+      return;
+    }
+    if (!wonFight && prize.m.type !== 'derelict' && !prize.m.routed) {
+      this.adventure.board(prize, Math.max(2, type.crew || (prize.m.type === 'indiaman' ? 4 : 2)));
+      return;
     }
 
+    if (prize.m.legendOrigin === 'mary-celeste') this.storyRuntime.award({site: 'mary-celeste', action: 'salvage'});
+    if (prize.m.legendOrigin === 'bermuda-triangle') this.storyRuntime.markSalvage('bermuda-triangle');
     this.merchants.strip(prize.id);
     this.lastPrizeId = prize.id; // the capture window opens
     // the pirate's edge: a lawless crew strips a prize to her bones
@@ -2036,7 +2100,8 @@ class Game {
     }[prize.m.type] || 'a merchantman';
     let msg = `Boarded ${name}! ${roll.gold} doubloons in her hold`;
     if (roll.hands && prize.m.type !== 'derelict') {
-      this.crew++;
+      if (this.crew < this.hullDef.berths) this.crewExperience = recruitExperience(this.crewExperience, this.crew);
+      this.crew = Math.min(this.hullDef.berths, this.crew + 1);
       msg += ' \u2014 a sailor signs articles';
     }
     if (prize.m.type === 'derelict') {
@@ -2066,7 +2131,7 @@ class Game {
     if (!souls.length) return;
     let joined = 0, grateful = 0;
     for (const s of souls) {
-      if (s.join && this.crew < this.hullDef.berths) { this.crew++; joined++; } else { grateful++; }
+      if (s.join && this.crew < this.hullDef.berths) { this.crewExperience = recruitExperience(this.crewExperience, this.crew); this.crew++; joined++; } else { grateful++; }
     }
     const purse = grateful * GRATITUDE;
     this.gold += purse;
@@ -2080,11 +2145,24 @@ class Game {
 
   // the Flying Dutchman struck no colours in three hundred years — but on a
   // matched course in a screaming storm, a bold crew can step across
-  boardDutchman() {
+  boardDutchman(alongsideReady = false) {
+    if (this.dutchmanTaken || !this.dutchmanBoardable) return;
+    if (!alongsideReady) {
+      this.boardAttempt = { id: 'flying-dutchman', elapsed: 0 };
+      this.say('GRAPPLES OUT — stay alongside the ghost for five seconds.', 6);
+      return;
+    }
+    const ghost = this.legendFx.dutchman;
+    if (ghost) this.adventure.board({id: 'flying-dutchman', m: {...ghost, type: 'ghost'}}, 6);
+  }
+
+  finishDutchman() {
+    if (this.dutchmanTaken) return;
     const pay = dutchmanCargo(this.lootSeed);
     this.lootSeed++;
     this.gold += pay;
     this.dutchmanTaken = true;
+    this.storyRuntime.award({site: 'flying-dutchman', action: 'boarded'});
     this.say(`You board the FLYING DUTCHMAN \u2014 her cursed cargo is yours: ${pay} doubloons. `
       + 'She fades like fog off a glass\u2026', 9);
     this.logEvent(`Boarded the Flying Dutchman in the storm \u2014 ${pay} doubloons of cursed cargo`);
@@ -2098,6 +2176,7 @@ class Game {
     this.hull.hull = 1;
     this.crippled = false;
     this.fountainUsed = true;
+    this.storyRuntime.award({site: 'fountain-of-youth', action: 'restored'});
     this.say('The crew hauls casks of the SWEET WATER aboard — seams close, canvas mends, the ship is YOUNG again', 9);
     this.logEvent('Drank of the Fountain of Youth at Bimini — the ship made whole');
     this.persist();
@@ -2108,6 +2187,7 @@ class Game {
     if (this.gold <= 0) return;
     const sum = this.gold;
     this.banked += sum;
+    this.storyRuntime.award({site: 'davy-jones', action: 'bank', amount: sum});
     this.gold = 0;
     this.say(`${sum} doubloons go down into the dark \u2014 BANKED in the Locker, forever. `
       + `(Vault: ${this.banked})`, 8);
@@ -2117,7 +2197,9 @@ class Game {
 
   // the dragon's crag: heave to under Snowdon and the longboat climbs to it
   lootHoard() {
+    if (this.won.includes('dragons-wales')) return;
     this.won.push('dragons-wales');
+    this.storyRuntime.award({site: 'dragons-wales', action: 'hoard'});
     this.gold += HOARD_GOLD;
     this.hoardReady = false;
     this.say(`THE HOARD \u2014 the longboat returns heaped with ${HOARD_GOLD} doubloons `
@@ -2174,6 +2256,8 @@ class Game {
     const rawDt = (now - this.last) / 1000; // unclamped — the watchdog's truth
     const dt = Math.min(0.05, rawDt);
     this.last = now;
+    if (feedbackOpen() || this.storyRuntime?.journal.open) return;
+    if (this.adventure?.active) { this.adventure.frame(dt); return; }
     this.watchFrame(rawDt);
     this.t += dt;
     const t = this.t, k = this.keys;
@@ -2278,12 +2362,35 @@ class Game {
       // the mark, so the Gulf Stream can't carry a Boston course to Nova
       // Scotia — rivers have no fair current, so inland he steers plain
       const set = this.overLand ? null : currentAt(this.ship.x, this.ship.z);
-      const order = helmRoute({ yaw: this.ship.yaw, x: this.ship.x, z: this.ship.z },
-        this.route, this.routeLeg, this.wind.from, t, helmSkill, sheets,
-        set, this.ship.speed);
+      const clear = (ax, az, bx, bz) => seaLeg(ax, az, bx, bz,
+        Math.max(0, Math.min(pilotClearance(this.spec), this.coastDist - 0.5)));
+      let order = pilotOrder(this.ship, this.route, this.routeLeg, this.wind,
+        t, helmSkill, sheets, set, this.coastDist, clear);
+      if (order.blocked) {
+        // A windward board or current may move us outside the original
+        // corridor. Re-plan from the real position, never steer a stale leg.
+        const replanned = laneRoute(this.ship.x, this.ship.z, this.course.x, this.course.z, pilotClearance(this.spec));
+        if (replanned?.length) {
+          this.route = replanned; this.routeLeg = 0;
+          this.maps.routeLL = replanned.map((p) => worldToLatLon(p.x, p.z));
+          order = pilotOrder(this.ship, replanned, 0, this.wind,
+            t, helmSkill, sheets, set, this.coastDist, clear);
+        }
+      }
+      const wasSweeps = this.autoSweeps;
+      this.autoSweeps = order.sweeps;
+      this.autoPivot = order.pivot;
+      if (this.autoSweeps && !wasSweeps) {
+        this.say('NARROW WATER — the helmsman hands canvas and calls for sweeps or a longboat tow.', 5);
+      }
       this.routeLeg = order.next;
       this.maps.routeLeg = order.next; // the chart drops marks already made
-      if (order.arrived) {
+      if (order.blocked) {
+        this.say('THE HELMSMAN HEAVES TO — breakers ahead; the ship has left the safe passage. Set a new course or take the helm (T).', 8);
+        this.course = null; this.route = null; this.maps.course = null;
+        this.passage = null; this.helmStopped = true; this.autoSweeps = false;
+        this.ship.speed = 0; this.ship.rudder = 0;
+      } else if (order.arrived) {
         this.say('THE MARK IS MADE — the helmsman heaves to and hands you the ship', 7);
         this.logEvent('The helmsman made the set course');
         // the brag sheet (watchbill.js): a long enough road makes the record book
@@ -2301,6 +2408,10 @@ class Game {
         this.route = null;
         this.maps.course = null;
         this.ship.trim = 0;
+        this.helmStopped = true;
+        this.autoSweeps = false;
+        this.ship.speed = 0;
+        this.ship.rudder = 0;
       } else {
         this.ship.rudder += (order.rudder - this.ship.rudder) * Math.min(1, dt * 4);
         // in a whole gale the hand shortens sail himself (storms.js REEF) —
@@ -2309,7 +2420,7 @@ class Game {
           ? Math.min(order.trim, REEF_TRIM) : order.trim;
         this.ship.trim += (wantTrim - this.ship.trim) * Math.min(1, dt * (sheets >= 1 ? 1.2 : 0.15));
       }
-    } else if (this.aground) {
+    } else if (this.aground || this.helmStopped) {
       // beached with nobody at the tiller: she STAYS beached — no lashed
       // tiller quietly walking her off the sand while the captain's forward
       this.ship.rudder *= 1 - Math.min(1, dt * 2);
@@ -2365,6 +2476,9 @@ class Game {
     // the trade lanes live: merchants stream, sail, flee, and count as
     // contacts — each sail reading the player's FLAG (faction.js), and any
     // corvette under signal orders hunting her handed quarry instead
+    this.merchants.boardTarget = { x: this.ship.x, z: this.ship.z, yaw: this.ship.yaw, speed: this.ship.speed, beam: this.spec.beam };
+    this.merchants.boardQuarry = (Math.abs(this.ship.speed) < 2.5 || this.hull.rig < 0.55)
+      && (this.port?.dist ?? Infinity) > 1000;
     this.merchants.update(t, dt, this.ship.x, this.ship.z, this.wind.from,
       this.shoalWater, lanternsUp, this.faction,
       /* latAbs for the swimmers' clock rides after quarryOf */ (id) => {
@@ -2448,6 +2562,16 @@ class Game {
     // the raiders at a King's ship — whoever she is, she shoots FIRST
     {
       const hostile = this.merchants.nearestHostile(this.ship.x, this.ship.z, this.fac.hostileType);
+      this.encounterClock -= dt;
+      if (this.encounterClock <= 0 && encounterAllowed({ portDistance: this.port?.dist ?? Infinity,
+        coastDistance: this.coastDist, hostileDistance: hostile?.dist ?? Infinity })) {
+        const berth = encounterBerth(this.ship, this.lootSeed + Math.floor(t));
+        if (berth) {
+          this.merchants.spawnEscort(berth.x, berth.z, berth.yaw, this.fac.hostileType);
+          this.say('HOSTILE SAIL — an armed hunter closes. Fight, outrun her, or make for harbour.', 8);
+        }
+        this.encounterClock = ENCOUNTER_INTERVAL;
+      }
       this.hostileDist = hostile ? hostile.dist : Infinity; // the band reads the danger too
       for (const [id, cool] of this.navyCool) {
         this.navyCool.set(id, cool - dt);
@@ -2466,7 +2590,9 @@ class Game {
             : { x: this.ship.x + (this.shotSeed % 2 ? 20 : -16), z: this.ship.z + (this.shotSeed % 3 ? -14 : 18) };
           this.combatFx.fire(from, aim, !hit);
           if (hit) {
+            const rigBefore = this.hull.rig;
             applyShot(this.hull, kind);
+            this.hull.rig = rigBefore - (rigBefore - this.hull.rig) * this.storyMods.rigDamage;
             const her = this.fac.hostileType === 'raider' ? 'a raider' : 'a corvette';
             if (isSinking(this.hull)) {
               this.sufferHoling(`${her}\u2019s broadside`);
@@ -2529,7 +2655,7 @@ class Game {
     const inCape = this.zone && this.zone.legend.id === 'flying-dutchman';
     const dutchOn = !this.dutchmanTaken
       && (dutchmanSails(this.weatherState, sol.nightness) || (inCape && sol.nightness > 0.4));
-    this.legendFx.update(t, this.ship.x, this.ship.z, dutchOn);
+    this.legendFx.update(t, this.ship.x, this.ship.z, dutchOn, this.whaleChallenge);
 
     // wildlife reads the waters: gulls inshore, dolphins offshore, the
     // albatross in blue water, a fin in the warm shallows
@@ -2538,7 +2664,7 @@ class Game {
       this.wildlife.update(t, dt, this.ship.x, this.ship.z,
         this.shipGroup.position.y + 11, this.ship.speed, this.coastDist, Math.abs(wll.lat),
         this.ship.yaw, this.shipFrame.scale, this.merchants.wrecks(),
-        !!(this.zone && this.zone.legend.id === 'white-whale'));
+        false);
       // the inshore flock gathers as the land nears (flockGate is the
       // instrument; the layer is Moorstead's murmuration put to sea)
       this.flock.update(t, dt, this.ship.x, this.ship.z, flockGate(this.coastDist));
@@ -2586,38 +2712,20 @@ class Game {
     // contact (SOFT — she keeps sailing) and heave to for a hazard (HARD — she
     // hands you the ship). Only acts on a change, so it never spams.
     if (this.course && this.route && this.crew >= 1) {
-      // once she has worked out to open water, the pilotage handback rearms —
-      // so a course set FROM a harbour lets her sail out, but a coast met later
-      // still hands the ship back
+      // Departure context clears offshore; every leg remains checked.
       if (this.courseFromPilotage && this.coastDist >= PILOT_R) this.courseFromPilotage = false;
       // look AHEAD for a storm so she rounds up before the eyewall, not deep in it
       const ax = this.ship.x + Math.sin(this.ship.yaw) * 3500;
       const az = this.ship.z + Math.cos(this.ship.yaw) * 3500;
       const stormNear = Math.max(this.stormField ? this.stormField.danger : 0,
         stormFieldAt(ax, az, skyT).danger);
-      // look ahead for LAND the same way: does the track to the next mark
-      // cross a coastline in eyeshot (a stale route, a current set), or does
-      // the present board stand toward a bank (a tack the route line can't
-      // see)? Rounds her up BEFORE the sand — helmwatch makes it a hard
-      // handback. Suppressed while she works out of pilotage water.
+      // The same whole-segment clearance applies from a harbour as offshore.
+      // The pilot handles tight headings with sweeps before a bank is reached.
       let landAhead = false;
-      if (!this.courseFromPilotage) {
+      if (this.mode !== 'helm') {
         const wp = this.route[Math.min(this.routeLeg, this.route.length - 1)];
-        const wdx = dxWrap(this.ship.x, wp.x);
-        const wpDist = Math.hypot(wdx, wp.z - this.ship.z);
-        if (wpDist > 60) {
-          const look = Math.min(wpDist, 1500);
-          const lx = wrapX(this.ship.x + (wdx / wpDist) * look);
-          const lz = this.ship.z + ((wp.z - this.ship.z) / wpDist) * look;
-          const lastLeg = this.routeLeg >= this.route.length - 1;
-          landAhead = !seaLeg(this.ship.x, this.ship.z, lx, lz, 60,
-            lastLeg && wpDist <= 1500 ? 600 : 0);
-        }
-        if (!landAhead && wpDist > 700) {
-          const hx = wrapX(this.ship.x + Math.sin(this.ship.yaw) * 600);
-          const hz = this.ship.z + Math.cos(this.ship.yaw) * 600;
-          landAhead = !seaLeg(this.ship.x, this.ship.z, hx, hz, 60, 0);
-        }
+        landAhead = !seaLeg(this.ship.x, this.ship.z, wp.x, wp.z,
+          Math.max(0, Math.min(pilotClearance(this.spec), this.coastDist - 0.5)));
       }
       const hb = helmWatch({
         kraken: !!this.kraken,
@@ -2626,8 +2734,10 @@ class Game {
         overLand: this.overLand,
         landAhead,
         coastDist: this.coastDist,
-        nearPort: !this.courseFromPilotage && !!(this.port && this.port.dist < 3000),
-        shoal: !this.courseFromPilotage && this.shoalWater,
+        // Validated sea routes may reach their harbour approach. Actual
+        // blocked water and grounding remain hard hazards at every distance.
+        nearPort: false,
+        shoal: false,
         stormAhead: stormNear > 0.15,
         contactDist,
       });
@@ -2637,6 +2747,8 @@ class Game {
           this.say(`THE HELMSMAN HEAVES TO — ${hb.reason}. Take the helm (T).`, 8);
           this.logEvent(`The helmsman handed back the ship: ${hb.reason}`);
           this.course = null; this.route = null; this.maps.course = null; this.ship.trim = 0;
+          this.helmStopped = true; this.autoSweeps = false;
+          this.ship.speed = 0; this.ship.rudder = 0;
           this.passage = null; // a handed-back course makes no brag sheet
         } else if (hb.mode === 'soft') {
           this.say(hb.reason, 6);
@@ -2739,7 +2851,7 @@ class Game {
       // SHORTEN SAIL OR TEAR CANVAS (storms.js): pressing hard in a gale
       const risk = canvasRisk(this.wind.speed, this.ship.trim);
       if (risk > 0) {
-        this.hull.rig = Math.max(0, this.hull.rig - risk * dt);
+        this.hull.rig = Math.max(0, this.hull.rig - risk * dt * this.storyMods.rigDamage);
         if (!this.reefWarned) {
           this.reefWarned = true;
           this.say('THE CANVAS IS TEARING — shorten sail! Ease the sheet (W) to half, or the gale takes the rig', 8);
@@ -2755,20 +2867,24 @@ class Game {
 
     // ---- the monsters wake (monsters.js) ----
     const zoneId = this.zone && this.zone.legend.id;
-    if (KRAKEN_ZONES.includes(zoneId) && !this.kraken && !this.krakenDone && this.coastDist > 600) {
+    if (zoneId === 'white-whale') gait = 1;
+    if (zoneId !== this.krakenZone) { this.kraken = null; this.krakenDone = false; this.krakenZone = zoneId; }
+    if (zoneId !== this.dragonZone) this.dragon = null;
+    if (KRAKEN_ZONES.includes(zoneId) && !this.kraken && !this.krakenDone && !this.story.completed.includes(zoneId) && this.coastDist > 400) {
       this.kraken = newKraken();
       this.say('The sea begins to BOIL around the hull\u2026', 6);
     }
     if (this.kraken) {
       const ev = stepKraken(this.kraken, dt, this.crew, this.coastDist);
       if (ev.grabbed) {
-        this.say('THE KRAKEN \u2014 tentacles come over the rail! The crew takes up axes \u2014 F fires into the arms \u2014 or run her for SHALLOW WATER!', 10);
+        this.say(`${this.krakenZone === 'leviathan' ? 'LEVIATHAN' : 'THE KRAKEN'} — coils come over the rail! Crew take up axes — F fires into the arms — or run for SHALLOW WATER!`, 10);
         this.logEvent('The Kraken took hold of the ship in the Norwegian deeps');
       }
       if (ev.slain || (this.kraken.state === 'slain' && !this.krakenDone)) {
         this.gold += KRAKEN_LOOT;
+        this.storyRuntime.award({site: this.krakenZone, action: 'slain'});
         this.krakenDone = true;
-        this.say(`THE KRAKEN IS SLAIN \u2014 the deeps give up ${KRAKEN_LOOT} doubloons of swallowed treasure!`, 9);
+        this.say(`${this.krakenZone === 'leviathan' ? 'LEVIATHAN' : 'THE KRAKEN'} IS SLAIN \u2014 the deeps give up ${KRAKEN_LOOT} doubloons of swallowed treasure!`, 9);
         this.logEvent(`Slew the Kraken \u2014 ${KRAKEN_LOOT} doubloons of swallowed treasure recovered`);
         this.persist();
       }
@@ -2779,7 +2895,10 @@ class Game {
           : 'The Kraken tires and sinks away into the dark. You live \u2014 this time.', 8);
         this.logEvent('Escaped the Kraken\u2019s grip');
       }
-      if (this.kraken.state === 'gripping') gait = 1; // no current saves you
+      if (this.kraken.state === 'gripping') {
+        gait = 1;
+        this.hull.rig = Math.max(0, this.hull.rig - .012 * dt * this.storyMods.rigDamage);
+      } // no current saves you
       else if (krakenOver(this.kraken)) this.kraken = null; // the fight is done
     }
     if (DRAGON_ZONES.includes(zoneId) && !this.dragon && !this.won.includes(zoneId)) {
@@ -2798,7 +2917,7 @@ class Game {
       } else {
         const ev = stepDragon(this.dragon, dt);
         if (ev.rake) {
-          this.hull.rig = Math.max(0, this.hull.rig - DRAGON_RAKE); // claws take rig, not planks
+          this.hull.rig = Math.max(0, this.hull.rig - DRAGON_RAKE * this.storyMods.rigDamage); // claws take rig, not planks
           this.say(`Her claws RAKE the rig \u2014 sails in ribbons (${(this.hull.rig * 100).toFixed(0)}%)`, 5);
         }
       }
@@ -2817,16 +2936,8 @@ class Game {
     // law is your flag's (faction.js): the navy never plunders the trade
     const prize = this.merchants.nearestPrize(this.ship.x, this.ship.z,
       (type) => canBoardType(type, this.faction));
-    this.boardable = (prize && canBoard(prize.dist, this.ship.speed * gait - prize.m.speed))
-      ? prize : null;
-
-    // the Dutchman's window: alongside a ghost at a ghost's pace, mid-tempest
-    this.dutchmanBoardable = false;
-    if (this.legendFx.dutchman && !this.dutchmanTaken) {
-      const g = this.legendFx.dutchman;
-      const gd = Math.hypot(g.x - this.ship.x, g.z - this.ship.z);
-      if (canBoard(gd, this.ship.speed * gait - DUTCHMAN_SPEED)) this.dutchmanBoardable = true;
-    }
+    const boardingHunter = this.merchants.nearestHostile(this.ship.x, this.ship.z, this.fac.hostileType);
+    if (updateGrapples(this, dt, prize, boardingHunter, this.legendFx.dutchman, gait)) return;
 
     // the capture window: a freshly stripped hull still alongside + spare hands
     this.captureable = false;
@@ -2863,85 +2974,13 @@ class Game {
       }
     }
 
-    // ---- the legends' own E-verbs: dive, expedition, the vault, the hoard ----
-    const heaveTo = this.ship.speed < 1;
-    this.diveReady = DIVE_ZONES.includes(zoneId) && heaveTo;
-    if (this.diveTimer > 0) {
-      this.diveTimer -= dt;
-      if (this.diveTimer <= 0) {
-        const pay = diveRoll(this.lootSeed, this.diveN);
-        this.lootSeed++;
-        this.diveN++;
-        this.gold += pay;
-        this.say(this.diveN > 1
-          ? `The divers surface with ${pay} doubloons of silver \u2014 the easy pickings are thinning`
-          : `SPANISH SILVER \u2014 the divers bring up ${pay} doubloons\u2019 worth!`, 7);
-        this.logEvent(`Dived the 1715 Plate Fleet \u2014 ${pay} doubloons of silver raised`);
-        this.persist();
-      }
-    }
-    this.expReady = zoneId === 'el-dorado' && heaveTo && !this.won.includes('el-dorado');
-    if (this.expTimer > 0) {
-      this.expTimer -= dt;
-      if (this.expTimer <= 0) {
-        this.won.push('el-dorado');
-        this.gold += ELDORADO_GOLD;
-        this.say(`EL DORADO \u2014 the expedition returns bent double under gold: ${ELDORADO_GOLD} doubloons! The gilded city is REAL.`, 10);
-        this.logEvent(`Found El Dorado up the Amazon \u2014 ${ELDORADO_GOLD} doubloons`);
-        this.persist();
-      }
-    }
-    this.bankReady = zoneId === 'davy-jones' && heaveTo && this.gold > 0;
-    // the Fountain of Youth: heave to over the spring and the sea mends her
-    // — once a visit (the flag resets when you leave the zone)
-    if (zoneId !== this.lastZoneId) { this.fountainUsed = false; this.lastZoneId = zoneId; }
-    this.fountainReady = zoneId === 'fountain-of-youth' && heaveTo && !this.fountainUsed
-      && (this.hull.rig < 1 || this.hull.hull < 1 || this.crippled);
-    // the Selkie Skerries: ride to anchor through the night and one comes
-    if (zoneId === 'selkie-skerries' && this.anchorDown && sol.nightness > 0.5
-      && !this.selkieJoined && this.crew < this.hullDef.berths) {
-      this.selkieDwell = (this.selkieDwell || 0) + dt;
-      if (this.selkieDwell > SELKIE_DWELL_S) {
-        this.selkieJoined = true;
-        this.crew++;
-        this.say('A dark head watches from the skerries… a SELKIE sheds her sealskin and signs your articles — the finest hand on any water', 10);
-        this.logEvent('A selkie of the Orkney skerries signed articles by night');
-        this.persist();
-      }
-    } else {
-      this.selkieDwell = 0;
-    }
-    // the White Whale: trespass in her water and she charges on her clock
-    if (zoneId === 'white-whale') {
-      this.whaleRamT = (this.whaleRamT || 0) + dt;
-      if (this.whaleRamT > WHALE_RAM_S && this.coastDist > 200) {
-        this.whaleRamT = 0;
-        this.hull.hull = Math.max(0, this.hull.hull - WHALE_RAM_HULL);
-        this.ship.speed *= 0.5;
-        if (isSinking(this.hull)) {
-          this.sufferHoling('the White Whale’s ram');
-        } else {
-          this.say(`THE WHITE WHALE — she STOVE the bow! (hull ${(this.hull.hull * 100).toFixed(0)}%) — leave her water or feed her more planking`, 8);
-          this.logEvent('The White Whale rammed the ship off Mocha Island');
-        }
-      }
-    } else {
-      this.whaleRamT = 0;
-    }
-    // the dragon's crag: she fled there wounded; heave to under Snowdon and
-    // the longboat climbs to the hoard
-    this.hoardReady = false;
-    if (this.dragon && dragonGone(this.dragon) && !this.won.includes('dragons-wales')) {
-      const crag = zoneOf('dragons-wales');
-      this.hoardReady = this.ship.speed < 1
-        && Math.hypot(this.ship.x - crag.x, this.ship.z - crag.z) < HOARD_REACH;
-    }
+    updateLegendActions(this, dt, zoneId, sol.nightness);
 
-    const px = this.ship.x, pz = this.ship.z;
+    const px = this.ship.x, pz = this.ship.z, previousYaw = this.ship.yaw;
     // the port panel furls the sails (so she doesn't sail off mid-trade),
     // and so does riding to an anchor — the hands hand the canvas the
     // moment the cable takes her weight
-    const furled = this.portui.open || this.anchorDown;
+    const furled = this.portui.open || this.anchorDown || this.helmStopped || this.autoSweeps;
 
     // what the hull can actually DO this frame: battle damage caps her,
     // the Kraken's grip drags her, and over the trench the wind itself dies.
@@ -2957,22 +2996,27 @@ class Game {
       // one becalming: the sails hang dead toward the heart of the zone
       windEff = { from: this.wind.from, speed: this.wind.speed * deadAir(this.zone.dist, this.zone.r) };
     }
-    const specEff = hullFactor === 1
-      ? this.spec
-      : { ...this.spec, maxSpeed: this.spec.maxSpeed * hullFactor };
+    const specEff = { ...this.spec, maxSpeed: this.spec.maxSpeed * hullFactor * this.storyMods.speed };
     // the fair current sets her while she sails the open sea (currents.js) — not
     // while furled at anchor or in port, aground, or river-sailing inshore
     const setDrift = (furled || this.aground || this.overLand)
       ? { vx: 0, vz: 0 } : currentAt(this.ship.x, this.ship.z);
-    stepShip(this.ship, windEff, dt, specEff, gait, furled,
-      this.oars && !this.anchorDown ? oarSpeed(this.spec, this.crew) : 0, setDrift);
+    stepShip(this.ship, windEff, dt, specEff, this.autoSweeps ? 1 : gait, furled,
+      (this.oars || this.autoSweeps) && !this.anchorDown && !this.helmStopped
+        ? oarSpeed(this.spec, this.crew) : 0, setDrift);
     // the world wraps east-west: fold the ship back over the seam so her lon
     // stays in range (geography periodic) and she can sail clean round the globe
     this.ship.x = wrapX(this.ship.x);
 
+    // Opposed oar banks (or the longboat) turn a tight harbour corner
+    // before pulling ahead. Canvas and current are already handed here.
+    if (this.autoSweeps && this.autoPivot && this.mode !== 'helm') {
+      this.ship.x = px; this.ship.z = pz; this.ship.speed = 0;
+    }
+
     // riding to her anchor (anchor.js): the cable holds her over the
     // ground, snubs her way dead, and weathercocks the bow into the wind
-    if (this.anchorDown) {
+    if (this.anchorDown || this.helmStopped) {
       this.ship.x = px; this.ship.z = pz;
       this.ship.speed = snubSpeed(this.ship.speed, dt);
       this.ship.yaw = swingToWind(this.ship.yaw, this.wind.from, dt);
@@ -2986,7 +3030,7 @@ class Game {
       this.ship.x += pull.ax * dt;
       this.ship.z += pull.az * dt;
       if (pull.core) {
-        this.hull.rig = Math.max(0, this.hull.rig - WHIRL_RIG_RATE * dt);
+        this.hull.rig = Math.max(0, this.hull.rig - WHIRL_RIG_RATE * dt * this.storyMods.rigDamage);
         if (!this.whirlWarned) {
           this.whirlWarned = true;
           this.say('THE CORE HAS HER \u2014 the rig is shredding! Sheet in and CLAW OUT!', 6);
@@ -3039,6 +3083,8 @@ class Game {
     this.wasAgroundSay = this.aground;
 
     this.terrain.update(this.ship.x, this.ship.z);
+    advanceCommission(this.portVoyage, Math.hypot(dxWrap(this.ship.x, px), this.ship.z - pz),
+      !this.anchorDown && !this.aground && !this.overLand && this.port?.dist > 1000);
     this.harbours.update(this.ship.x, this.ship.z);
     this.shoreDecor.update(this.ship.x, this.ship.z);
     this.shoreDecor.setWind(t, this.wind.from, this.wind.speed);
@@ -3049,7 +3095,7 @@ class Game {
     // consumers. Not while she is held: aground, on a river, or riding to her
     // anchor, the sea has no purchase to slew her with.
     let brkRoll = 0;
-    if (!this.aground && !this.overLand && !this.anchorDown) {
+    if (!this.aground && !this.overLand && !this.anchorDown && !this.helmStopped) {
       const brk = breaking(this.ship.x, this.ship.z, t);
       const wd = waveBandDir(1);
       const ev = breakerEffect(this.ship, brk, wd[0], wd[1], this.spec, dt, gait);
@@ -3060,6 +3106,20 @@ class Game {
       if (brk > 0.62 && ev.beam > 0.7 && t > this.brkHail) {
         this.brkHail = t + 28;
         this.say('BREAKER ON THE BEAM — she broaches! Bring her head round to it!', 5);
+      }
+    }
+    // Last motion gate: include breaker/whirlpool displacement and the stern
+    // and beam, not merely the final bow point. Pole-off owns already-held hulls.
+    if (!this.aground && (this.coastDist < 400 || this.overLand)) {
+      const safe = safeHullMove({ x: px, z: pz, yaw: previousYaw }, this.ship, this.spec, groundAt);
+      if (safe.blocked) {
+        this.ship.x = safe.x; this.ship.z = safe.z; this.ship.yaw = safe.yaw;
+        this.ship.speed = 0; this.aground = true;
+        if (this.course) {
+          this.course = null; this.route = null; this.maps.course = null; this.passage = null;
+          this.helmStopped = true; this.autoSweeps = false;
+          this.say('THE HELMSMAN HEAVES TO — the hull cannot clear this shoal. Take the helm (T).', 7);
+        }
       }
     }
     // inshore the hull rides the sea floor where it shoals past the keel
@@ -3080,7 +3140,7 @@ class Game {
     // the sweeps pull: stroke the banks while she rows, rest them at the
     // catch when she is held (anchored, or hard aground)
     if (this.oarFx) {
-      const rowing = this.oars && !this.anchorDown && this.ship.speed > 0.05;
+      const rowing = (this.oars || this.autoSweeps) && !this.anchorDown && this.ship.speed > 0.05;
       for (const p of this.oarFx.pivots) {
         const a = oarStroke(rowing ? t : 0, p.k);
         p.g.rotation.y = a.sweep * p.side;
@@ -3144,8 +3204,9 @@ class Game {
     // the fighting layers breathe
     this.gunCool = Math.max(0, this.gunCool - dt);
     this.combatFx.update(t, dt);
-    this.monsterFx.updateKraken(this.kraken, t, this.ship.x, this.ship.z, this.spec.length);
-    this.monsterFx.updateDragon(this.dragon, t, dt, this.ship.x, this.ship.z);
+    this.storyRuntime.tick(dt);
+    this.monsterFx.updateKraken(this.kraken, t, this.ship.x, this.ship.z, this.spec.length, this.krakenZone);
+    this.monsterFx.updateDragon(this.dragon, t, dt, this.ship.x, this.ship.z, this.dragonZone);
 
     // speed widens the lens a touch — subliminal but it sells the pace
     const fovTarget = 62 + 7 * Math.min(1, this.ship.speed / this.spec.maxSpeed);
@@ -3403,11 +3464,10 @@ class Game {
       if (!this.boardable) return null;
       const bt = TYPES[this.boardable.m.type] || TYPES.trader;
       if (bt.armed && !this.boardable.m.routed) {
-        const odds = Math.round(boardingOdds(this.effCrew(), bt.crew) * 100);
-        return `E \u2014 BOARD HER \u2014 her marines WILL fight (${odds}% with ${this.crew} hands)`;
+        return `E — throw grapples (5 seconds alongside) — deck combat (${this.crew} hands supporting)`;
       }
-      if (this.boardable.m.type === 'derelict') return 'E \u2014 board the derelict\u2026';
-      return 'E \u2014 BOARD HER!';
+      if (this.boardable.m.type === 'derelict') return 'E — grapple the derelict · hold alongside 5 seconds';
+      return 'E — throw grapples · hold alongside 5 seconds';
     };
     // the hint speaks the hull's own helm: 'tiller' below the brig, 'wheel'
     // from the brig up \u2014 one substitution beats threading it through thirty
@@ -3427,6 +3487,7 @@ class Game {
     const hintText = this.mode === 'below'
       ? (this.seamsOpen > 0 ? seamHint()
         : 'THE HOLD \u2014 WASD to walk her \u00b7 E \u2014 up the ladder \u00b7 T \u2014 straight to the tiller')
+      : this.grappleHint ? this.grappleHint
       : this.kraken && this.kraken.state === 'gripping'
         ? `THE KRAKEN \u2014 F blast an arm (${this.kraken.arms} grip her) \u00b7 the crew hacks \u00b7 or run for SHALLOWS`
       : this.dragon && !dragonGone(this.dragon)
@@ -3434,7 +3495,7 @@ class Game {
           ? 'SHE STOOPS \u2014 F \u2014 FIRE!'
           : `Y DDRAIG GOCH circles above \u2014 F only tells when she STOOPS (${this.dragon.hp} wounds will do it)`)
       : this.dutchmanBoardable
-        ? 'E \u2014 BOARD THE FLYING DUTCHMAN!'
+        ? 'E — grapple the FLYING DUTCHMAN · hold alongside 5 seconds'
       : this.rescueReady && this.rescueReady.length
         ? `E \u2014 HAUL ${this.rescueReady.length > 1 ? 'THE SURVIVORS' : 'THE SURVIVOR'} FROM THE WATER`
       : this.lines && this.lineState?.bit
@@ -3459,7 +3520,7 @@ class Game {
           : this.diveTimer > 0
           ? 'The divers are down\u2026'
           : this.diveReady
-            ? 'E \u2014 send the divers down to the Plate Fleet'
+            ? `E — send divers down to ${this.zone?.legend.name}`
           : this.expTimer > 0
           ? 'The expedition is upriver\u2026'
           : this.expReady
@@ -3549,50 +3610,14 @@ document.getElementById('helpbriefing').addEventListener('click', () => {
   showBriefingFor(g ? g.hullDef : hullById('sloop'));
 });
 
-// feedback & bugs — the harbourmaster's ledger takes reports from the title
-// screen and mid-voyage alike (the help book carries the in-game button)
-const fbWrap = document.getElementById('feedback');
-const fbOpen = () => fbWrap.style.display === 'flex';
-const fbErr = document.getElementById('fberr');
-const fbOk = document.getElementById('fbok');
-const fbMsg = document.getElementById('fbmsg');
-function showFeedback(v) {
-  fbWrap.style.display = v ? 'flex' : 'none';
-  if (v) { fbErr.textContent = ''; fbOk.style.display = 'none'; fbMsg.focus(); }
-}
-document.getElementById('btnfeedback').addEventListener('click', () => showFeedback(true));
-document.getElementById('helpfeedback').addEventListener('click', () => { showHelp(false); showFeedback(true); });
-document.getElementById('fbclose').addEventListener('click', () => showFeedback(false));
-document.getElementById('fbsend').addEventListener('click', async () => {
-  const message = fbMsg.value.trim();
-  const email = document.getElementById('fbemail').value.trim().toLowerCase();
-  const kind = fbWrap.querySelector('input[name="fbkind"]:checked')?.value || 'feedback';
-  if (message.length < 8) { fbErr.textContent = 'A bit more detail \u2014 at least a sentence.'; return; }
-  fbErr.textContent = 'Sending\u2026';
-  fbOk.style.display = 'none';
-  const game = window.saltstead || null;
-  try {
-    const d = await submitFeedback({
-      kind, message, email,
-      name: displayName(loadAuth(localStorage)),
-      context: gatherContext(game, game ? 'at-sea' : 'title'),
-    });
-    if (!d.ok) { fbErr.textContent = d.err || 'That didn\u2019t work \u2014 try again.'; return; }
-    fbErr.textContent = '';
-    fbMsg.value = '';
-    fbOk.textContent = d.msg || 'Noted on the ledger \u2014 thank you.';
-    fbOk.style.display = 'block';
-  } catch {
-    fbErr.textContent = 'The harbourmaster is not answering \u2014 try again later.';
-  }
-});
+// Install before the title can boot Game and register capture listeners.
+setupFeedback({ closeHelp: () => showHelp(false) });
 
 addEventListener('keydown', (e) => {
   if (e.repeat || typingInField()) return;
-  if (e.code === 'KeyH' && !fbOpen() && !briefOpen()) showHelp(!helpOpen());
+  if (e.code === 'KeyH' && !feedbackOpen() && !briefOpen()) showHelp(!helpOpen());
   if (e.code === 'Escape') {
-    if (fbOpen()) showFeedback(false);
-    else if (briefOpen()) briefWrap.style.display = 'none';
+    if (briefOpen()) briefWrap.style.display = 'none';
     else if (helpOpen()) showHelp(false);
   }
 });
@@ -3609,15 +3634,27 @@ try {
   document.getElementById('titlescreen').classList.add('solid');
 }
 logVisit(); // the muster book: one visitor beacon per page-load
-bootTitle({
-  onStart: async (mode, auth, side = null) => {
+const selectedDeparture = setupStartChooser();
+const titleOptions = {
+  prepareStart: selectedDeparture,
+  onStart: async (mode, auth, side = null, departure = null) => {
     logPlay(); // …and one play-start per session, whatever door they came through
     if (titleScene) { titleScene.stop(); titleScene = null; }
     document.body.classList.remove('titleup');
     const save = mode === 'continue' ? await loadGame() : null;
-    window.saltstead = new Game(save, auth, side); // the live handle, moorstead-style
+    window.saltstead = new Game(save, auth, side, departure); // the live handle, moorstead-style
+    if (!save) await window.saltstead.persist();
   },
-});
+};
+bootTitle(titleOptions);
+if (sessionStorage.getItem('saltstead-recovery') === '1') {
+  sessionStorage.removeItem('saltstead-recovery');
+  document.getElementById('titlescreen').style.display = 'none';
+  titleOptions.onStart('continue', loadAuth(localStorage)).catch(error => {
+    document.getElementById('titlescreen').style.display = 'flex';
+    document.getElementById('loginmsg').textContent = `Recovery failed: ${error.message}`;
+  });
+}
 
 // PWA: the offline shell. Prod only — dev has no sw.js and must never cache.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

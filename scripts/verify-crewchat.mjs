@@ -71,7 +71,7 @@ ok(all.includes('thirty-six') && HULLS[HULLS.length - 1].berths === 36,
 ok(all.includes('sleeps one') && HULLS[0].berths === 1, 'berth fact matches the sloop');
 {
   const dockyards = PORTS.filter((p) => p.kind === 'dockyard').length;
-  ok(all.includes('Eighteen honest dockyards') && dockyards === 18,
+  ok(all.includes(`${dockyards} honest dockyards`),
     `port fact matches the roster (${dockyards})`);
 }
 // the passage layer's numbers hold too

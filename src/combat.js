@@ -1,7 +1,7 @@
 // Sea battles — the pure gunnery and damage model, no THREE, no DOM.
 // verify-combat.mjs guards it. The design (docs/DESIGN.md "Sea battles"):
 // broadsides not turrets, damage is STATES not hitpoints-on-screen, and
-// boarding is an autobattle the sailing already won. Every roll is a
+// hands-on boarding lives in boarding.js. Every gunnery roll is a
 // deterministic function of its seed (invariant 6).
 
 import { unit2 } from './noise.js';
@@ -82,29 +82,9 @@ export function salvageValue(purse) {
   return Math.round(purse * 0.45);
 }
 
-// ---- the boarding autobattle ----
-// The player's job was DELIVERING the boarding; the crews fight it out by
-// weight of numbers. The captain counts as a hand (and then some).
-export function boardingOdds(atkCrew, defCrew) {
-  const atk = atkCrew + 1.5; // the captain leads the party
-  return Math.max(0.1, Math.min(0.95, atk / (atk + defCrew * 1.15)));
-}
-
-// seed -> { won, losses } — losses are hands the fight cost YOU
-export function autoBattle(seed, atkCrew, defCrew) {
-  const odds = boardingOdds(atkCrew, defCrew);
-  const won = unit2(seed * 2.31, 43.9) < odds;
-  let losses = 0;
-  if (defCrew > 0 && atkCrew > 0) {
-    const risk = won ? 0.35 * (1 - odds) : 0.75;
-    if (unit2(seed * 3.17, 71.3) < risk) losses = 1;
-    if (!won && atkCrew > 1 && unit2(seed * 5.03, 19.1) < 0.4) losses = 2;
-  }
-  return { won, losses: Math.min(losses, atkCrew), odds };
-}
-
 // ---- foundering and wrecking (the two-stage rule) ----
-// There is no death in Saltstead; there is expensive humiliation — in two
+// Sinking keeps its two-stage rescue rule; boarding deaths use checkpoints.
+// A holed hull costs the voyage in two
 // escalating doses:
 //
 // 1. FOUNDERING (hull to 0, first time): the crew keeps her afloat by

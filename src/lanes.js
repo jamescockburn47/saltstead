@@ -14,49 +14,16 @@ import { madeGoodFactor } from './sailing.js';
 import { windAt } from './wind.js';
 import { windProfile } from './weather.js';
 import { currentAt } from './currents.js';
-import { seaRoute, seaLeg } from './searoute.js';
+import { seaRoute, seaLeg, seaDestination } from './searoute.js';
+import { SEA_CLEARANCE, seaPath } from './sea-clearance.js';
 import { PORTS } from './ports.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export const DEFAULT_WIDTH = 8000; // generous by default (spec §1); narrow only where authored
 
-export const LANES = [
-  // Havana runs the Straits of Florida and up the channel INSIDE the Bahamas
-  // before standing east — the rhumb line to (28,-72) crosses the Bahama banks
-  { id: 'treasure-fleet', name: 'The Treasure Fleet', marks: [
-    { port: 'havana' },
-    { lat: 24.5, lon: -80.4, width: 4000, choke: true }, // the Straits of Florida
-    { lat: 27.5, lon: -79.2, width: 5000 },              // the channel off the banks
-    { lat: 28, lon: -72, width: 12000 },
-    { lat: 34, lon: -40, width: 15000 },
-    { lat: 37, lon: -12, width: 4000, choke: true },
-    { port: 'cadiz' },
-  ] },
-  // The world wraps east-west (earth.js dxWrap/wrapX), so a lane MAY cross +/-180:
-  // routing and the helmsman take the short way across the seam.
-  { id: 'north-atlantic', name: 'The North Atlantic Packet', marks: [
-    { port: 'boston' },
-    { lat: 44, lon: -50, width: 14000 },
-    { lat: 49, lon: -22, width: 12000, choke: true },
-    { port: 'bristol' },
-  ] },
-  // Manila clears her own bay, works north up Luzon's west coast, and exits
-  // the Balintang Channel — the rhumb line east crosses Luzon itself; the
-  // eastbound then dips SOUTH of Hawaii (the rhumb at 18-20N crosses it)
-  { id: 'manila-galleon', name: 'The Manila Galleon', marks: [
-    { port: 'manila' },
-    { lat: 14.25, lon: 120.3, width: 3000 },              // the mouth of Manila Bay
-    { lat: 15.8, lon: 119.4, width: 5000 },               // off the Zambales coast
-    { lat: 19.3, lon: 120.5, width: 5000 },               // rounding Cape Bojeador
-    { lat: 20.3, lon: 122.3, width: 4000, choke: true },  // the Balintang Channel
-    { lat: 18, lon: 150, width: 14000 },
-    { lat: 20, lon: -170, width: 15000 }, // crosses the dateline — wrap handles it
-    { lat: 17.4, lon: -155.2, width: 10000 },             // south about Hawaii
-    { lat: 18, lon: -120, width: 8000 },
-    { port: 'acapulco' },
-  ] },
-];
+import { LANES } from './sea-lanes.js';
+export { LANES } from './sea-lanes.js';
 
 const PORT_BY_ID = new Map(PORTS.map((p) => [p.id, p]));
 
@@ -70,7 +37,8 @@ export function resolveMark(mark) {
   } else {
     lat = mark.lat; lon = mark.lon;
   }
-  const { x, z } = latLonToWorld(lat, lon);
+  const raw = latLonToWorld(lat, lon);
+  const { x, z } = seaDestination(raw.x, raw.z) || raw;
   return { x, z, width: mark.width ?? DEFAULT_WIDTH, choke: !!mark.choke, port: mark.port ?? null };
 }
 
@@ -117,7 +85,9 @@ export function segmentCost(ax, az, bx, bz) {
 // --- the graph: nodes = deduped marks, edges = consecutive marks in a lane ---
 const NODES = [];               // { x, z, width, choke, port, laneId, id }
 const NODE_KEY = new Map();     // "x,z" -> id
-const ADJ = new Map();          // id -> [{ to, cost }]
+const PENDING_EDGES = [];
+const GRAPH_CACHE = new Map();
+let ADJ = new Map();          // id -> [{ to, cost }]
 
 const keyOf = (x, z) => `${Math.round(x)},${Math.round(z)}`;
 
@@ -136,10 +106,7 @@ for (const lane of LANES) {
   for (const mark of lane.marks) {
     const id = addNode(resolveMark(mark), lane.id);
     if (prev !== null && prev !== id) {
-      const a = NODES[prev], b = NODES[id];
-      const c = segmentCost(a.x, a.z, b.x, b.z);
-      ADJ.get(prev).push({ to: id, cost: c });
-      ADJ.get(id).push({ to: prev, cost: c });
+      PENDING_EDGES.push([prev, id]);
     }
     prev = id;
   }
@@ -147,7 +114,7 @@ for (const lane of LANES) {
 
 // read-only views for tests/consumers
 export function laneNodes() { return NODES.map((n) => ({ ...n })); }
-export function laneEdges(id) { return (ADJ.get(id) || []).map((e) => ({ ...e })); }
+export function laneEdges(id) { ensureGraph(); return (ADJ.get(id) || []).map((e) => ({ ...e })); }
 
 // the original lane polylines (world), for on-corridor queries by the traffic
 const LANE_POLYS = LANES.map((lane) => ({ id: lane.id, pts: lane.marks.map(resolveMark) }));
@@ -195,8 +162,27 @@ export function nearestNode(x, z) {
   return best >= 0 ? { id: best, dist: bestD } : null;
 }
 
+// Validate and, where necessary, route EACH authored lane edge around the
+// coast. A safe on/off ramp cannot make an unsafe middle edge navigable.
+function ensureGraph(clearance = SEA_CLEARANCE) {
+  if (GRAPH_CACHE.has(clearance)) { ADJ = GRAPH_CACHE.get(clearance); return; }
+  ADJ = new Map(NODES.map(n => [n.id, []]));
+  GRAPH_CACHE.set(clearance, ADJ);
+  for (const [ai, bi] of PENDING_EDGES) {
+    const a = seaDestination(NODES[ai].x, NODES[ai].z, clearance);
+    const b = seaDestination(NODES[bi].x, NODES[bi].z, clearance);
+    if (!a || !b) continue;
+    const forward = seaRoute(a.x, a.z, b.x, b.z, clearance);
+    if (!forward || !seaPath(a.x, a.z, forward, clearance)) continue;
+    const reverse = [a, ...forward.slice(0, -1)].reverse().map(p => ({x: p.x, z: p.z}));
+    ADJ.get(ai).push({ to: bi, cost: pathCost(a.x, a.z, forward), points: forward });
+    ADJ.get(bi).push({ to: ai, cost: pathCost(b.x, b.z, reverse), points: reverse });
+  }
+}
+
 // least-cost path over the node graph (small graph — plain O(V^2) Dijkstra)
-function dijkstra(srcId, dstId) {
+function dijkstra(srcId, dstId, clearance) {
+  ensureGraph(clearance);
   const N = NODES.length;
   const dist = new Array(N).fill(Infinity);
   const prev = new Array(N).fill(-1);
@@ -221,10 +207,6 @@ function dijkstra(srcId, dstId) {
 // short hops aren't dragged onto a highway (spec §1, §9).
 export const LANE_MARGIN = 0.9;
 
-// grace metres at a route's ends: the ship may lie in a harbour mouth, and
-// the captain may click a beach — the leg's ENDS may touch land, its body not
-const SHIP_GRACE = 300, CLICK_GRACE = 600;
-
 // transit time of an ordered waypoint list sailed from a start point
 function pathCost(fromX, fromZ, pts) {
   let c = 0, ax = fromX, az = fromZ;
@@ -240,22 +222,38 @@ function pathCost(fromX, fromZ, pts) {
 // never asked the land question at all (and coastDistGame grows inland, so
 // its cost model priced a continent as blue water): the helmsman would lay
 // a course straight through Florida. (Dogleg-seek: later plan.)
-export function route(fromX, fromZ, toX, toZ) {
-  const directClear = seaLeg(fromX, fromZ, toX, toZ, SHIP_GRACE, CLICK_GRACE);
+export function route(fromX, fromZ, toX, toZ, clearance = SEA_CLEARANCE) {
+  const destination = seaDestination(toX, toZ, clearance);
+  if (!destination || !seaLeg(fromX, fromZ, fromX, fromZ, 0)) return null;
+  if (!seaLeg(fromX, fromZ, fromX, fromZ, clearance)) {
+    const mouth = seaDestination(fromX, fromZ, clearance);
+    if (!mouth) return null;
+    const tail = route(mouth.x, mouth.z, destination.x, destination.z, clearance);
+    return tail ? [mouth, ...tail] : null;
+  }
+  toX = destination.x; toZ = destination.z;
+  const directClear = seaLeg(fromX, fromZ, toX, toZ, clearance);
   const direct = directClear ? segmentCost(fromX, fromZ, toX, toZ) : Infinity;
 
   let lanePts = null, laneCost = Infinity;
   const on = nearestNode(fromX, fromZ);
   const off = nearestNode(toX, toZ);
-  if (on && off && on.id !== off.id) {
-    const g = dijkstra(on.id, off.id);
-    if (g
-      && seaLeg(fromX, fromZ, NODES[on.id].x, NODES[on.id].z, SHIP_GRACE, 0)
-      && seaLeg(NODES[off.id].x, NODES[off.id].z, toX, toZ, 0, CLICK_GRACE)) {
-      const onCost = segmentCost(fromX, fromZ, NODES[on.id].x, NODES[on.id].z);
-      const offCost = segmentCost(NODES[off.id].x, NODES[off.id].z, toX, toZ);
-      lanePts = [...g.path.map((id) => ({ x: NODES[id].x, z: NODES[id].z })), { x: toX, z: toZ }];
-      laneCost = onCost + g.cost + offCost;
+  if (on && off && on.id !== off.id && Math.hypot(dxWrap(fromX, toX), toZ - fromZ) > 5000) {
+    const g = dijkstra(on.id, off.id, clearance);
+    if (g) {
+      const rampOn = on.dist < 7000 || seaLeg(fromX, fromZ, NODES[on.id].x, NODES[on.id].z, clearance)
+        ? seaRoute(fromX, fromZ, NODES[on.id].x, NODES[on.id].z, clearance) : null;
+      const rampOff = off.dist < 7000 || seaLeg(NODES[off.id].x, NODES[off.id].z, toX, toZ, clearance)
+        ? seaRoute(NODES[off.id].x, NODES[off.id].z, toX, toZ, clearance) : null;
+      if (rampOn && rampOff) {
+        lanePts = [...rampOn];
+        for (let i = 1; i < g.path.length; i++) {
+          lanePts.push(...ADJ.get(g.path[i - 1]).find(e => e.to === g.path[i]).points);
+        }
+        lanePts.push(...rampOff);
+        if (seaPath(fromX, fromZ, lanePts, clearance)) laneCost = pathCost(fromX, fromZ, lanePts);
+        else lanePts = null;
+      }
     }
   }
 
@@ -267,12 +265,11 @@ export function route(fromX, fromZ, toX, toZ) {
 
   // the rhumb line crosses land: lay the sea road around it, and let the
   // lane compete on honest transit time
-  const sea = seaRoute(fromX, fromZ, toX, toZ);
+  const sea = seaRoute(fromX, fromZ, toX, toZ, clearance);
   const seaCost = sea ? pathCost(fromX, fromZ, sea) : Infinity;
   if (lanePts && laneCost < seaCost) return lanePts;
   if (sea) return sea;
   if (lanePts) return lanePts;
-  // no road found (a landlocked click, or the search gave up): the old rhumb
-  // line — the helm watch owns the sand, exactly as before
-  return [{ x: toX, z: toZ }];
+  // Unreachable is a refusal, never permission to cross land.
+  return null;
 }

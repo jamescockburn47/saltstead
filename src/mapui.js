@@ -11,11 +11,11 @@ import {
   globalChartPixels, localChartPixels, chartXY,
   beginFineWorld, stepFineWorld, finishFineWorld,
 } from './chart.js';
-import { LEGENDS } from './legends.js';
+import { LEGEND_MARKS } from './legend-sites.js';
 import { PORTS } from './ports.js';
 
 // every mark a chart carries: the legends, then the world's honest dockyards
-const MARKS = LEGENDS.concat(PORTS);
+const MARKS = LEGEND_MARKS.concat(PORTS);
 
 const INK = '#3a2c1c', BLOOD = '#8c2f22';
 const LOCAL_SPAN = 9;      // degrees across the minimap window
@@ -121,8 +121,17 @@ export class MapUI {
     this.worldCanvas.addEventListener('click', (e) => {
       if (this._dragged) return;
       const p = this.toCanvasXY(e);
-      const ll = this.worldLatLonAt(p.x, p.y);
+      let ll = this.worldLatLonAt(p.x, p.y);
       if (e.shiftKey && this.onWrit) { this.onWrit(ll.lat, ll.lon); return; }
+      // Icons cover hundreds of game metres at world scale. A click on an
+      // encounter mark must use its safe station, not the neighbouring land.
+      let nearest = 9;
+      for (const mark of LEGEND_MARKS) {
+        if (mark.kind === 'haven') continue;
+        const at = chartXY(mark.lat, mark.lon, this.worldView());
+        const d = Math.hypot(at.x - p.x, at.y - p.y);
+        if (d < nearest) { nearest = d; ll = mark; }
+      }
       if (this.onCourse) this.onCourse(ll.lat, ll.lon);
     });
 

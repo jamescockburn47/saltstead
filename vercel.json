@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "PUPPETEER_SKIP_DOWNLOAD=1 npm install",
+  "installCommand": "PUPPETEER_SKIP_DOWNLOAD=1 npm ci",
   "rewrites": [
     {
       "source": "/dash/:path*",

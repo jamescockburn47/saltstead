@@ -164,6 +164,8 @@ export class MerchantLayer {
       const q = quarryOf ? quarryOf(e.m.id) : null;
       if (q) stepMerchant(e.m, q.x, q.z, dt, speedFactor(e.dmg), false, 'hunt');
       else {
+        e.m.boardQuarry = !!this.boardQuarry;
+        e.m.boardTarget = this.boardTarget || null;
         // idle traffic travels the nearest lane it is IN (lanes.js): honest sail
         // and patrols stream the corridors, so the player on a lane meets them
         const lp = (e.m.role === 'traffic' || e.m.role === 'patrol') ? nearestLanePoint(e.m.x, e.m.z) : null;

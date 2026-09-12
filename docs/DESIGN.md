@@ -116,11 +116,11 @@ air, a bus lowpass the weather closes) behind the first-gesture unlock.
 
 Broadsides on F (R swaps round/chain shot), damage-as-states on both sides,
 navy corvettes that hunt and shoot back, sinking + floating salvage, the
-boarding autobattle for armed ships, the two-stage founder/wreck rule (below),
+hands-on boarding fights, the two-stage founder/wreck rule (below),
 and yard repairs at any port. The design that got built:
 
-The fight is **positioning, not aiming**. Third-person + low-poly means the skill
-expression is the same one sailing already trains: wind, angle, timing.
+Broadside combat rewards positioning: wind, angle and timing. Boarding switches
+to a close first-person fight with aimed weapons, cover and captain health.
 
 1. **The chase is half the battle.** Encounter gait (in) means every fight starts
    with both ships at human speed inside ~400 m. Escape is always a legal outcome —
@@ -134,12 +134,14 @@ expression is the same one sailing already trains: wind, angle, timing.
    sprung (turn rate drops), hull holed (listing, slow flooding), mast down (dead in
    the water). Each state is visible on the low-poly model — the enemy TELLS you how
    hurt she is by how she sails.
-4. **Boarding is the payday.** Sinking a prize sends most of her cargo to the bottom
-   (a fraction floats as salvage). To take her whole: come alongside (<25 m),
-   matched speed, grapple, and the crews fight it out as an autobattle weighted by
-   crew size/quality/intimidation — the player's job was DELIVERING the boarding, not
-   button-mashing it. Strike-the-colours: badly outmatched merchants surrender
-   without a fight (intimidation is a stat that grows with notoriety).
+4. **Boarding is the payday.** Approach at matched speed and press E. A crewed
+   prize opens two connected hulls: WASD crosses their gangways, right-drag/Z
+   aims with limited slow-motion focus, click/F attacks, 1 pistol, 2 musket,
+   3 sword. C orders boarding or covering fire. Experience and crew reserves
+   affect the fight; firearms have spread and recoverable misfires. Crates,
+   masts and cabins stop shots. Unattended captains can die. Enemies close to
+   board stopped or dismasted ships outside harbour sanctuary. Derelicts remain
+   uncontested salvage. Victory awards the existing loot and prize opportunity.
 5. **NPC crew fight the guns.** The player steers and calls the moment; the crew
    (visible on deck) runs the reload dance. Crew losses in boarding actions are the
    real cost of recklessness.
@@ -148,7 +150,7 @@ expression is the same one sailing already trains: wind, angle, timing.
 
 ### The founder/wreck rule (what sinking costs YOU)
 
-No death in Saltstead — but the sea keeps accounts, in two escalating doses
+Sinking retains the longboat rescue rule, in two escalating doses
 (combat.js `founderCost` / `wreckSpoils`, wired in main.js `wreckShip`):
 
 1. **Foundering** — first time the hull reaches 0: the crew heaves a **third of
@@ -168,6 +170,26 @@ Damage and the crippled flag **ride the save**, so a page refresh is never a
 repair. The intended lesson curve: foundering teaches "repair early"; the wreck
 teaches "bank before you brawl". Only round shot can sink you — the dragon and
 the whirlpool tear rig, the Kraken grips — so the rule lives where the navy is.
+
+### Captain death and checkpoints
+
+Boarding death returns the complete voyage to the latest explicit checkpoint.
+New/legacy voyages start with a departure checkpoint. Resting at a selected
+port's inn replaces it for free, including hull, damage, cargo, crew, gold, fleet,
+log and discoveries. Progress since that point is lost. Boarding first persists
+an interrupted-fight marker; refreshing cannot escape the loss. Recovery reloads
+the normal game constructor so activities and encounters cannot leak across.
+
+### Walkable port districts
+
+Port Royal, Nassau, Havana, Bristol and Cape Town have procedural, fictionalised
+1700s districts reached by tender from the port panel. These are bounded local
+scenes; the rest of Earth stays non-walkable. Streets lead to an exchange (rum,
+sugar and cloth, 24 crates maximum), tavern (recruitment, supper and rumours),
+shipwright (repairs, upgrades and prize sales), notices, and a checkpoint inn.
+Regional export prices reward voyages and same-port arbitrage loses money.
+Solo sea simulation pauses during boarding and shore leave. Other ports retain
+the existing harbour panel. Online multiplayer remains a separate future phase.
 
 ## Prizes and the fleet (yes — you can take her whole)
 
@@ -539,11 +561,11 @@ boarding.
 - **Phase 1 — the world**: Earth coastline tables, streaming + LOD, Caribbean
   ports, open-sea gait. ✓ DONE
 - **Phase 2 — the loop**: NPC merchants (traders/indiamen/navy/derelicts), cannons,
-  boarding + autobattle, loot, fencing, repairs, the legends live. ✓ DONE except
+  boarding + aimed deck combat, loot, fencing, repairs, the legends live. ✓ DONE except
   the first upgrade tier ← *we are here: the shipwright is the next rung*
 - **Phase 3 — crew and land**: hire/manage crew ✓ (hire/prizes), brain integration,
-  taverns, rumours, longboat land verbs ✓ (digs, the hoard — shore leave itself
-  retired 2026-07-24; the captain stays aboard).
+  taverns, rumours, bounded shore leave at twenty ports ✓; longboat land verbs ✓
+  (digs and the hoard). Open-country walking remains disabled.
 - **Phase 4 — multiplayer**: relay integration, ships as networked entities, co-op
   crewing.
 - **Phase 5 — progression**: the era ladder, notoriety/heat, economy balance.

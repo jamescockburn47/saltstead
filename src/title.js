@@ -11,11 +11,12 @@
 import { devicePid, loadAuth, saveAuth, displayName, isWarden } from './identity.js';
 import { hasSave, clearSave } from './save.js';
 
-export function bootTitle({ onStart }) {
+export function bootTitle({ onStart, prepareStart = () => null }) {
   const $ = (id) => document.getElementById(id);
   const screen = $('titlescreen'), loginBox = $('loginbox'), playBox = $('playbox');
   const msg = $('loginmsg');
   let auth = loadAuth(localStorage);
+  let starting = false;
 
   function setLoggedIn(a) {
     auth = a;
@@ -77,9 +78,18 @@ export function bootTitle({ onStart }) {
   });
   for (const [btn, side] of [['btnpirate', 'pirate'], ['btnnavy', 'navy']]) {
     $(btn).addEventListener('click', async () => {
-      await clearSave();
-      screen.style.display = 'none';
-      onStart(null, auth, side);
+      if (starting) return;
+      starting = true;
+      try {
+        const departure = prepareStart(side);
+        $('starterror').textContent = '';
+        await clearSave();
+        screen.style.display = 'none';
+        await onStart(null, auth, side, departure);
+      } catch (error) {
+        screen.style.display = 'flex';
+        $('starterror').textContent = `Could not start: ${error.message}`;
+      } finally { starting = false; }
     });
   }
 

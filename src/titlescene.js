@@ -29,6 +29,7 @@ import { setSeaState, setWaveAxes, waveAxisFor, setWaveOrigin } from './waves.js
 import { DAY_LENGTH, solarState, lunarState, moonPhase } from './skymath.js';
 import { glitterSource, moonBrightness, EXPOSURE_BASE } from './lightrig.js';
 import { LIVERIES } from './livery.js';
+import { titleForward } from './titlemotion.js';
 
 const TITLE_FRAC = 0.695; // the sun low and gold; the storm eats half of it
 const GLOOM = 0.22;
@@ -143,7 +144,7 @@ export class TitleScene {
       f.yaw = Math.sin((t / w.T) * Math.PI * 2 + w.p) * w.a;
       const yawRate = Math.cos((t / w.T) * Math.PI * 2 + w.p) * w.a * (Math.PI * 2 / w.T);
       f.state.x += Math.sin(f.yaw) * FLEET_SPEED * dt;
-      f.state.z += Math.cos(f.yaw) * FLEET_SPEED * dt;
+      f.state.z = titleForward(f.row.z, t, FLEET_SPEED);
       f.state.yaw = f.yaw;
       const att = shipAttitude(f.state, t, f.row.def.spec);
       f.built.group.position.set(f.state.x, att.y, f.state.z);

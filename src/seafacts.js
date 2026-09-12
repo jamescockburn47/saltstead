@@ -7,6 +7,8 @@
 // Every fact must state the game AS IT SHIPS — numbers come from the pure
 // modules and the drift guards in verify-crewchat.mjs hold them to it.
 
+import { PORTS } from './ports.js';
+
 // ---- the corpus ----
 // topic: the knowledge patch (sailing | navigation | combat | trade |
 // geography | legends | ship | crew). keywords score 3, text hits 1.
@@ -83,7 +85,7 @@ export const SEA_FACTS = [
   {
     id: 'ports', topic: 'trade',
     keywords: ['port', 'harbour', 'dockyard', 'repair', 'anchorage', 'put in', 'quay'],
-    text: 'Eighteen honest dockyards ring the world — Havana, Boston, '
+    text: `${PORTS.filter(p => p.kind === 'dockyard').length} honest dockyards ring the world — Havana, Boston, `
       + 'Bristol, Lisbon, Cádiz, Cape Town, Bombay, Canton, Callao, Rio and '
       + 'more, each with a real quay and jetty. Slow to bare steerageway '
       + 'within the anchorage and press E to put in: repair, hire hands, sell '

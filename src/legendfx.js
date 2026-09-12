@@ -6,6 +6,7 @@
 // Flying Dutchman's weather gate. The monsters (Kraken, dragon) live in
 // monsters.js — this module only says WHERE they wake.
 
+import { SITE_C } from './legend-sites.js';
 import { LEGENDS } from './legends.js';
 import { M_PER_DEG } from './earth.js';
 import { unit2 } from './noise.js';
@@ -44,9 +45,7 @@ export const ZONE_R = {
 // enough for Dublin's water also reached the Celtic Sea and the Clyde
 // (playtest: 'the dragon comes too far'). Membership (legendAt / inZone)
 // reads this; anchors do not. Keyed by id, absent = the story anchor.
-export const ZONE_C = {
-  'dragons-wales': { lat: 53.6, lon: -4.9 }, // the middle of the Irish Sea
-};
+export const ZONE_C = { ...SITE_C };
 
 // ---- the zone FAMILIES: one mechanic, many waters ----
 // A new legend earns its teeth by JOINING a family (append an id) far more
@@ -101,7 +100,8 @@ export function inZone(lat, lon, id) {
 export function zoneOf(id) {
   const l = ZONED.find((z) => z.id === id);
   if (!l) return null;
-  return { lat: l.lat, lon: l.lon, x: l.lon * M_PER_DEG, z: -l.lat * M_PER_DEG, r: ZONE_R[id] };
+  const c = ZONE_C[id] || l;
+  return { lat: c.lat, lon: c.lon, x: c.lon * M_PER_DEG, z: -c.lat * M_PER_DEG, r: ZONE_R[id] };
 }
 
 // ---- the Bermuda Triangle: the instruments lie ----
@@ -192,6 +192,6 @@ export function dutchmanPos(t, centerX, centerZ, r) {
   return {
     x: centerX + Math.sin(a) * r * 0.7,
     z: centerZ + Math.cos(a) * r * 0.7,
-    yaw: a + Math.PI / 2 + 0.2, // bow along her track
+    yaw: a + Math.PI / 2, // exact tangent: derivative is (cos(a), -sin(a))
   };
 }
