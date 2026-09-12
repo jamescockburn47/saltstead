@@ -245,6 +245,8 @@
       color: #3a2c1c; padding: 6px 18px; font: inherit; font-size: 13px;
       border-radius: 3px; cursor: pointer; }
     #briefing .cap button:hover { background: rgba(58,44,28,.16); }
+    #firstprofile:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+    #firstprofile label, .profilehint { font-size: 12px; line-height: 1.4; opacity: .85; }
     #feedbackbtn { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); right: 64px;
       z-index: 1100; padding: 9px 13px; color: #f5e7c8; background: #172a31ed;
       border: 1px solid #ac925d; border-radius: 5px; font: 14px Georgia,serif; cursor: pointer; }
@@ -316,17 +318,28 @@
       automatically and earns the full sea and sky; humbler ships sail a plainer
       one (<b>V</b> in the game toggles it).</div>
     <div class="box" id="loginbox">
-      <input id="invitecode" placeholder="invite code" autocomplete="off" spellcheck="false">
-      <input id="invitename" placeholder="your name" autocomplete="off" maxlength="24">
-      <button id="btnclaim">Claim yer invite</button>
+      <input id="invitecode" placeholder="player code" aria-label="Player code" autocomplete="username" spellcheck="false">
+      <div id="firstprofile" hidden>
+        <label for="invitename">Captain's name</label>
+        <input id="invitename" placeholder="your captain's name" autocomplete="off" maxlength="24">
+        <label for="inviteship">Ship's name</label>
+        <input id="inviteship" placeholder="your ship's name" autocomplete="off" maxlength="32">
+      </div>
+      <button id="btnclaim">Sign in with player code</button>
+      <div class="profilehint">Returning captain? Your code is all you need.</div>
       <div id="loginmsg"></div>
       <button id="btnguest" class="quiet">Board as a guest</button>
     </div>
     <div class="box" id="playbox" style="display:none">
       <div id="welcome"></div>
+      <div id="voyagesummary" class="profilehint"></div>
       <button id="btncontinue">Continue the Voyage</button>
       <button id="btnnew">New Voyage</button>
       <div id="sidechoice">
+        <label class="sidehead" for="voyagecaptain">CAPTAIN'S NAME</label>
+        <input id="voyagecaptain" placeholder="Sea Rover" autocomplete="off" maxlength="24">
+        <label class="sidehead" for="voyageship">SHIP'S NAME</label>
+        <input id="voyageship" placeholder="The Sea Rover" autocomplete="off" maxlength="32">
         <label class="sidehead" for="startport">WHERE DOES YOUR VOYAGE BEGIN?</label>
         <select id="startport" aria-describedby="startdetail">
           <option value="default">Home waters · by flag</option>

@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { Ocean } from './ocean.js';
 import { buildShip, buildHand } from './ship.js';
 import { buildCaptain } from './captain.js';
-import { isWarden, loadAuth } from './identity.js';
+import { isWarden, loadTabAuth } from './identity.js';
+import { voyageNames, shipLabel } from './captain-profile.js';
 import { FoamLayer } from './foamlayer.js';
 import { SkyFx } from './skyfx.js';
 import {
@@ -157,6 +158,7 @@ class Game {
     const recovering = !!save?.checkpointReturn;
     save = resumeSnapshot(save);
     this.auth = auth;
+    Object.assign(this, voyageNames(save, auth));
     // the flag you sail under (faction.js): the pirate's edge is her own
     // hull — speed and plunder; the navy's is the squadron — the G signal
     this.faction = save?.faction || (newFaction === 'navy' ? 'navy' : 'pirate');
@@ -459,8 +461,7 @@ class Game {
       damage: document.getElementById('shipdamage'),
       shipname: document.getElementById('shipname'),
     };
-    this.hud.shipname.textContent =
-      `${this.hullDef.name} \u00b7 ${this.hullDef.guns} gun${this.hullDef.guns > 1 ? 's' : ''} a side \u00b7 ${this.fac.tag}`;
+    this.hud.shipname.textContent = shipLabel(this.shipName, this.hullDef, this.fac.tag);
 
     this.maps = new MapUI();
     // the warden's far writ lives ON the chart: shift-click anywhere on the
@@ -729,7 +730,7 @@ class Game {
     el.addEventListener('touchend', () => { drag = null; pinch = null; });
   }
 
-  // the one-slot solo save (save.js); fire-and-forget, losses cost seconds
+  // The active player's local voyage (save.js); failures are surfaced below.
   snapshot() {
     if (this.recoverySave) return this.recoverySave;
     return snapshotSave(this.ship, this.t + this.dayStart, {
@@ -738,6 +739,7 @@ class Game {
       crewExperience: this.crewExperience,
       banked: this.banked, won: this.won, hull: this.hullId,
       faction: this.faction, startingPort: this.startingPort,
+      captainName: this.captainName, shipName: this.shipName,
       dmgRig: this.hull.rig, dmgHull: this.hull.hull, crippled: this.crippled,
       anchorDown: this.anchorDown,
       heat: this.heat, gunnery: this.gunnery, morale: this.morale,
@@ -853,8 +855,7 @@ class Game {
     this.shipGroup.add(this.captain.group);
     const p = clampToDeck(this.cap.x, this.cap.z, 0.2, this.shipFrame.deck);
     this.cap.x = p.x; this.cap.z = p.z;
-    this.hud.shipname.textContent =
-      `${def.name} \u00b7 ${def.guns} gun${def.guns > 1 ? 's' : ''} a side \u00b7 ${this.fac.tag}`;
+    this.hud.shipname.textContent = shipLabel(this.shipName, def, this.fac.tag);
     this.applyQuality(this.gfxQuality); // shadows onto the new meshes
   }
 
@@ -1150,7 +1151,7 @@ class Game {
       const res = await talkCrew({
         ...p,
         message: q,
-        playerName: this.auth?.name || null,
+        playerName: this.captainName,
         context: crewContext(this.buildBrainState(), p, q),
       });
       log.push({ cls: 'them', text: res.reply || '…' });
@@ -3646,15 +3647,16 @@ const titleOptions = {
     if (!save) await window.saltstead.persist();
   },
 };
-bootTitle(titleOptions);
+const titleReady = bootTitle(titleOptions);
 if (sessionStorage.getItem('saltstead-recovery') === '1') {
   sessionStorage.removeItem('saltstead-recovery');
   document.getElementById('titlescreen').style.display = 'none';
-  titleOptions.onStart('continue', loadAuth(localStorage)).catch(error => {
+  titleReady.then(() => titleOptions.onStart('continue', loadTabAuth(localStorage,sessionStorage))).catch(error => {
     document.getElementById('titlescreen').style.display = 'flex';
     document.getElementById('loginmsg').textContent = `Recovery failed: ${error.message}`;
   });
 }
+titleReady.catch(() => { /* bootTitle shows the storage error and locks unsafe play. */ });
 
 // PWA: the offline shell. Prod only — dev has no sw.js and must never cache.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

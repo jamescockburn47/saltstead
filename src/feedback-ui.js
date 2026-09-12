@@ -1,5 +1,5 @@
 import { gatherContext, submitFeedback } from './feedback.js';
-import { displayName, loadAuth } from './identity.js';
+import { displayName, loadTabAuth } from './identity.js';
 
 let opened = false;
 export const feedbackOpen = () => opened;
@@ -64,7 +64,7 @@ export function setupFeedback({ getGame = () => window.saltstead, closeHelp = ()
       const result = await submitFeedback({
         kind: wrap.querySelector('input[name="fbkind"]:checked')?.value || 'feedback',
         message: text, email: document.getElementById('fbemail').value.trim().toLowerCase(),
-        name: displayName(loadAuth(localStorage)),
+        name: game?.captainName || displayName(loadTabAuth(localStorage,sessionStorage)),
         context: gatherContext(game, game?.adventure?.active ? (game.adventure.battle ? 'boarding' : 'port-town') : game ? 'at-sea' : 'title'),
       });
       if (!result.ok) { error.textContent = result.err || 'That did not work — try again.'; return; }

@@ -11,7 +11,7 @@ const errors = [];
 try {
   const page = await browser.newPage(); page.on('pageerror', e => errors.push(e.message));
   await page.goto(process.argv[2] || 'http://127.0.0.1:5199', { waitUntil: 'networkidle2' });
-  await page.type('#invitename', 'NavigationTest'); await page.click('#btnguest');
+  await page.click('#btnguest');
   await page.waitForSelector('#btnnew', { visible: true }); await page.click('#btnnew');
   await page.waitForSelector('#btnpirate', { visible: true }); await page.click('#btnpirate');
   await page.waitForFunction(() => !!window.saltstead);

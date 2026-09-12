@@ -565,7 +565,6 @@ try {
   // ---- board as a guest on a fresh voyage under the black flag ----
   console.log(`loading ${URL} at ${VIEW.width}x${VIEW.height}`);
   await page.goto(URL, { waitUntil: 'networkidle2', timeout: 60000 });
-  await page.type('#invitename', 'Showcase');
   await page.click('#btnguest');
   await page.waitForSelector('#btnnew', { visible: true });
   await page.click('#btnnew');

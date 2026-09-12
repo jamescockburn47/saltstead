@@ -41,7 +41,6 @@ try {
   console.log('title still  ->', join(OUT, 'title-screen.png'));
 
   // board as a guest on a fresh voyage
-  await page.type('#invitename', 'Showreel');
   await page.click('#btnguest');
   await page.waitForSelector('#btnnew', { visible: true });
   await page.click('#btnnew');

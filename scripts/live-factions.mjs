@@ -41,7 +41,6 @@ async function boot(side, name) {
   // in localStorage and would skip the login box
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'networkidle2' });
-  await page.type('#invitename', name);
   await page.click('#btnguest');
   await page.waitForSelector('#btnnew', { visible: true });
   await page.click('#btnnew');

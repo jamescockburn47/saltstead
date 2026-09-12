@@ -13,6 +13,7 @@
 
 export const AUTH_KEY = 'saltstead-auth';
 export const PID_KEY = 'saltstead-pid';
+import { cleanName } from './captain-profile.js';
 
 // per-browser device id, minted once
 export function devicePid(storage) {
@@ -30,10 +31,11 @@ export function loadAuth(storage) {
   try {
     const a = JSON.parse(storage.getItem(AUTH_KEY));
     if (!a || typeof a !== 'object') return null;
-    if (a.guest === true) return { guest: true, name: String(a.name || '') };
-    if (typeof a.acct === 'string' && typeof a.token === 'string') {
+    if (a.guest === true) return { guest: true, name: cleanName(a.name, 24) || '', shipName: cleanName(a.shipName) };
+    if (typeof a.acct === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(a.acct)
+      && typeof a.token === 'string' && a.token.length > 0) {
       return {
-        code: String(a.code || ''), name: String(a.name || ''),
+        code: String(a.code || ''), name: cleanName(a.name, 24) || '', shipName: cleanName(a.shipName),
         acct: a.acct, room: String(a.room || 'brine'), token: a.token,
         warden: a.warden === true,
       };
@@ -45,6 +47,17 @@ export function loadAuth(storage) {
 export function saveAuth(storage, auth) {
   if (auth === null) storage.removeItem(AUTH_KEY);
   else storage.setItem(AUTH_KEY, JSON.stringify(auth));
+}
+
+// Each open tab keeps its own captain. Another tab signing in must not redirect
+// a death/reload to a different player's voyage. New tabs inherit the last login.
+const TAB_SESSION = 'saltstead-tab-session';
+export function loadTabAuth(storage, session) {
+  return loadAuth(session.getItem(TAB_SESSION) === '1' ? session : storage);
+}
+export function saveTabAuth(storage, session, auth) {
+  saveAuth(storage, auth); saveAuth(session, auth);
+  session.setItem(TAB_SESSION, '1');
 }
 
 // multiplayer pid: invited players ride their account id (the relay treats

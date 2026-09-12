@@ -1,102 +1,128 @@
-// The title screen — Moorstead's login structure, ported. The screen has two
-// states gated by setLoggedIn: the login box (claim an invite on the dash, or
-// board as a guest) and the play box (continue / new voyage / sign out).
-//
-// The invite claim POSTs to /dash/auth/claim — the harbourmaster's ledger on
-// the EVO (~/saltstead/dash) owns codes, accounts, rooms, tokens and warden
-// standing; this client never validates codes. Codes are minted on the ledger
-// UI (LAN-only, EVO :8097). If the EVO is unreachable the claim fails soft
-// and the guest door stays open.
-
-import { devicePid, loadAuth, saveAuth, displayName, isWarden } from './identity.js';
-import { hasSave, clearSave } from './save.js';
+// Player-code login is server validated; names are only sent when registering
+// an unused code. Returning codes never rename an existing account.
+import { devicePid, loadTabAuth, saveTabAuth, displayName, isWarden } from './identity.js';
+import { configureSaveSlot, loadGame, clearSave } from './save.js';
+import { cleanName } from './captain-profile.js';
 
 export function bootTitle({ onStart, prepareStart = () => null }) {
-  const $ = (id) => document.getElementById(id);
-  const screen = $('titlescreen'), loginBox = $('loginbox'), playBox = $('playbox');
-  const msg = $('loginmsg');
-  let auth = loadAuth(localStorage);
-  let starting = false;
-
-  function setLoggedIn(a) {
-    auth = a;
-    loginBox.style.display = a ? 'none' : 'flex';
-    playBox.style.display = a ? 'flex' : 'none';
-    if (a) {
-      $('welcome').textContent = `Welcome aboard, ${displayName(a)}`
-        + (a.guest ? ' (guest)' : isWarden(a) ? ' \u2014 WARDEN OF THE SEAS' : '');
-      $('btncontinue').disabled = true;
-      hasSave().then((h) => { $('btncontinue').disabled = !h; });
+  const $ = id => document.getElementById(id);
+  const screen = $('titlescreen'), msg = $('loginmsg');
+  let auth = loadTabAuth(localStorage,sessionStorage), busy = true, registrationCode = null, canContinue = false;
+  function lock(value) {
+    busy = value;
+    for (const id of ['btnclaim','btnguest','btnlogout','btnnew','btnpirate','btnnavy','invitecode','invitename','inviteship']) $(id).disabled = value;
+    $('btncontinue').disabled = value || !auth || !canContinue;
+  }
+  function render(saved) {
+    $('loginbox').style.display = auth ? 'none' : 'flex';
+    $('playbox').style.display = auth ? 'flex' : 'none';
+    $('firstprofile').hidden = true; registrationCode = null;
+    $('sidechoice').style.display = 'none';
+    $('welcome').textContent = auth ? `Welcome aboard, ${displayName(auth)}`
+      + (auth.guest ? ' (guest)' : isWarden(auth) ? ' — WARDEN OF THE SEAS' : '') : '';
+    $('voyagesummary').textContent = saved
+      ? `Continue aboard ${saved.shipName || auth?.shipName || 'The Sea Rover'}. Saved on this browser for this player.`
+      : 'No voyage saved for this player on this browser.';
+    canContinue = !!saved; lock(false);
+  }
+  async function activate(next) {
+    const previous = auth;
+    try {
+      await configureSaveSlot(next);
+      const saved = await loadGame();
+      auth = next && { ...next,
+        name: cleanName(next.name,24) || cleanName(saved?.captainName,24) || '',
+        shipName: cleanName(saved?.shipName) || cleanName(next.shipName),
+      };
+      saveTabAuth(localStorage,sessionStorage,auth); render(saved);
+    } catch (error) {
+      await configureSaveSlot(previous); throw error;
     }
   }
-
+  $('invitecode').addEventListener('input', () => {
+    registrationCode = null; $('firstprofile').hidden = true;
+    $('invitename').value = ''; $('inviteship').value = '';
+    $('btnclaim').textContent = 'Sign in with player code';
+  });
   $('btnclaim').addEventListener('click', async () => {
+    if (busy) return;
     const code = $('invitecode').value.trim().toLowerCase();
-    const name = $('invitename').value.trim();
-    if (!code || !name) { msg.textContent = 'Code and name, sailor.'; return; }
-    msg.textContent = 'Hailing the harbourmaster\u2026';
+    if (!code) { msg.textContent = 'Enter your player code.'; return; }
+    const registering = registrationCode === code;
+    const name = registering ? cleanName($('invitename').value,24) : '';
+    const shipName = registering ? cleanName($('inviteship').value) : null;
+    if (registering && (!name || !shipName)) { msg.textContent = 'Choose a captain name and a ship name.'; return; }
+    lock(true); msg.textContent = 'Hailing the harbourmaster…';
     try {
       const r = await fetch('/dash/auth/claim', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code, name, pid: devicePid(localStorage) }),
+        method: 'POST', headers: {'content-type':'application/json'},
+        body: JSON.stringify({code,name,pid:devicePid(localStorage)}),
+        signal: AbortSignal.timeout(15000),
       });
       const d = await r.json();
       if (!r.ok || !d.ok) {
-        msg.textContent = d.error || 'The harbourmaster refused that code.';
+        if (d.error === 'And your name, captain?') {
+          registrationCode = code; $('firstprofile').hidden = false;
+          $('btnclaim').textContent = 'Create captain and sign in';
+          msg.textContent = 'First time aboard: name your captain and ship.';
+          lock(false); $('invitename').focus();
+        } else msg.textContent = d.error || 'The harbourmaster refused that code.';
         return;
       }
-      const a = {
-        code, name: d.name || name, acct: d.acct,
-        room: d.room || 'brine', token: d.token, warden: d.warden === true,
-      };
-      saveAuth(localStorage, a);
+      if (typeof d.acct !== 'string' || typeof d.token !== 'string' || !d.token)
+        throw new Error('Incomplete account response');
+      await activate({code,name:d.name,shipName,acct:d.acct,room:d.room||'brine',token:d.token,warden:d.warden===true});
       msg.textContent = '';
-      setLoggedIn(a);
     } catch {
-      msg.textContent = 'The harbourmaster is not answering \u2014 '
-        + 'board as a guest for now.';
-    }
+      msg.textContent = 'Could not sign in or open local saves. Please try again; existing voyages are kept.';
+    } finally { lock(false); if (!auth) $('btncontinue').disabled = true; }
   });
-
-  $('btnguest').addEventListener('click', () => {
-    const a = { guest: true, name: $('invitename').value.trim() };
-    saveAuth(localStorage, a);
-    setLoggedIn(a);
+  $('btnguest').addEventListener('click', async () => {
+    if (busy) return; lock(true);
+    try { await activate({guest:true,name:''}); msg.textContent = ''; }
+    catch { msg.textContent = 'Could not open guest saves. Please try again.'; }
+    finally { lock(false); }
   });
-
-  $('btnlogout').addEventListener('click', () => {
-    saveAuth(localStorage, null);
-    setLoggedIn(null);
+  $('btnlogout').addEventListener('click', async () => {
+    if (busy) return; lock(true);
+    try {
+      await activate(null); $('invitecode').value=''; $('invitename').value=''; $('inviteship').value='';
+      $('btnclaim').textContent='Sign in with player code';
+    } catch { msg.textContent='Could not sign out. Please try again.'; }
+    finally { lock(false); }
   });
-
-  // a new voyage begins with a CHOICE OF COLOURS (faction.js): the black
-  // flag or the King's. The choice is stored in the save, not the account —
-  // every fresh voyage asks again.
   $('btnnew').addEventListener('click', () => {
-    const sc = $('sidechoice');
-    sc.style.display = sc.style.display === 'flex' ? 'none' : 'flex';
+    if (busy) return;
+    const sc=$('sidechoice'); sc.style.display=sc.style.display==='flex'?'none':'flex';
+    $('voyagecaptain').value=auth?.name||'';
+    $('voyagecaptain').readOnly=!!auth?.name;
+    $('voyageship').value=auth?.shipName||'';
   });
-  for (const [btn, side] of [['btnpirate', 'pirate'], ['btnnavy', 'navy']]) {
-    $(btn).addEventListener('click', async () => {
-      if (starting) return;
-      starting = true;
-      try {
-        const departure = prepareStart(side);
-        $('starterror').textContent = '';
-        await clearSave();
-        screen.style.display = 'none';
-        await onStart(null, auth, side, departure);
-      } catch (error) {
-        screen.style.display = 'flex';
-        $('starterror').textContent = `Could not start: ${error.message}`;
-      } finally { starting = false; }
-    });
-  }
-
-  $('btncontinue').addEventListener('click', () => {
-    screen.style.display = 'none';
-    onStart('continue', auth);
+  for (const [button,side] of [['btnpirate','pirate'],['btnnavy','navy']]) $(button).addEventListener('click', async () => {
+    if (busy || !auth) return; lock(true);
+    try {
+      const departure=prepareStart(side); $('starterror').textContent='';
+      auth={...auth,name:cleanName($('voyagecaptain').value,24)||auth.name||'Sea Rover',
+        shipName:cleanName($('voyageship').value)||auth.shipName||'The Sea Rover'};
+      saveTabAuth(localStorage,sessionStorage,auth);
+      await clearSave(); canContinue=false; screen.style.display='none';
+      await onStart(null,auth,side,departure);
+    } catch (error) { screen.style.display='flex'; $('starterror').textContent=`Could not start: ${error.message}`; }
+    finally { lock(false); }
   });
-
-  setLoggedIn(auth);
+  $('btncontinue').addEventListener('click', async () => {
+    if (busy || !auth) return; lock(true);
+    try { screen.style.display='none'; await onStart('continue',auth); }
+    catch (error) { screen.style.display='flex'; $('starterror').textContent=`Could not continue: ${error.message}`; }
+    finally { lock(false); }
+  });
+  lock(true);
+  return configureSaveSlot(auth,{migrateLegacy:true}).then(async () => {
+    await activate(auth);
+  }).catch(error => {
+    msg.textContent=`Local saves could not be opened: ${error.message}. Reload to try again.`;
+    // Keep the play buttons locked: a storage failure must not start a voyage
+    // that would silently lose progress or overwrite an unread save.
+    lock(true); throw error;
+  });
 }

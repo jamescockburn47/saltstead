@@ -25,7 +25,6 @@ try {
   });
 
   await page.goto(URL, { waitUntil: 'networkidle2', timeout: 60000 });
-  await page.type('#invitename', 'SeaRoadTest');
   await page.click('#btnguest');
   await page.waitForSelector('#btnnew', { visible: true });
   await page.click('#btnnew');

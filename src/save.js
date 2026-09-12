@@ -1,9 +1,10 @@
-// The solo voyage save — Moorstead's one-slot IndexedDB structure, ported.
+// The solo voyage save — validated snapshots stored in per-player local slots.
 // snapshot/accept are pure (verify-login.mjs guards them, including the
 // forward-refuse rule: never load a save from a NEWER client — invariant 3).
 
 export const SAVE_VERSION = 1;
-const DB = 'saltstead', STORE = 'meta', KEY = 'game';
+import { createSaveStorage } from './save-storage.js';
+import { cleanName } from './captain-profile.js';
 
 import { acceptLog } from './shiplog.js';
 import { acceptSurvey } from './survey.js';
@@ -32,6 +33,8 @@ export function snapshotSave(ship, skyT, loot = {}) {
     hull: typeof loot.hull === 'string' ? loot.hull : 'sloop',
     faction: loot.faction === 'navy' ? 'navy' : 'pirate',
     startingPort: acceptStartingPort(loot.startingPort),
+    captainName: cleanName(loot.captainName, 24) || null,
+    shipName: cleanName(loot.shipName, 32) || null,
     // battle damage rides the save: a refresh must never repair her (the
     // two-stage wreck rule in combat.js has teeth only if crippled persists)
     dmgRig: clamp01(loot.dmgRig, 1),
@@ -84,6 +87,8 @@ function acceptVoyage(meta) {
     hull: typeof meta.hull === 'string' ? meta.hull.slice(0, 16) : 'sloop',
     faction: meta.faction === 'navy' ? 'navy' : 'pirate',
     startingPort: acceptStartingPort(meta.startingPort),
+    captainName: cleanName(meta.captainName, 24) || null,
+    shipName: cleanName(meta.shipName, 32) || null,
     dmgRig: clamp01(meta.dmgRig, 1),
     dmgHull: clamp01(meta.dmgHull, 1),
     crippled: !!meta.crippled,
@@ -126,51 +131,9 @@ export function acceptSave(meta) {
 }
 
 // ---- IndexedDB plumbing (browser only) ----
-function openDB() {
-  return new Promise((res, rej) => {
-    const rq = indexedDB.open(DB, 1);
-    rq.onupgradeneeded = () => rq.result.createObjectStore(STORE);
-    rq.onsuccess = () => res(rq.result);
-    rq.onerror = () => rej(rq.error);
-  });
-}
-
-let writeQueue = Promise.resolve();
-export function saveGame(meta) {
-  const copy = structuredClone(meta);
-  const write = writeQueue.then(() => writeGame(copy));
-  // Keep the queue usable after a failed write; callers still receive rejection.
-  writeQueue = write.catch(() => undefined);
-  return write;
-}
-async function writeGame(meta) {
-  const db = await openDB();
-  await new Promise((res, rej) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(meta, KEY);
-    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
-  });
-  db.close();
-}
-
-export async function loadGame() {
-  const db = await openDB();
-  const meta = await new Promise((res, rej) => {
-    const rq = db.transaction(STORE).objectStore(STORE).get(KEY);
-    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
-  });
-  db.close();
-  return acceptSave(meta);
-}
-
+const storage = createSaveStorage();
+export const configureSaveSlot = (auth, options) => storage.configure(auth, options);
+export const saveGame = meta => storage.save(meta);
+export const clearSave = () => storage.clear();
+export async function loadGame() { return acceptSave(await storage.load()); }
 export async function hasSave() { return (await loadGame()) !== null; }
-
-export async function clearSave() {
-  const db = await openDB();
-  await new Promise((res, rej) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(KEY);
-    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
-  });
-  db.close();
-}
