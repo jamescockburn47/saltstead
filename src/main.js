@@ -2271,7 +2271,7 @@ class Game {
     this.fleet.add(pose.x, pose.z, pose.yaw, this.v2.state.pendingPrize?.targetClass);
     this.v2.captured();
     this.say(`A prize crew of ${PRIZE_CREW} takes her \u2014 she falls in astern. `
-      + `(${this.crew} hands left aboard)`, 7);
+      + `(${this.crew} ${this.crew === 1 ? 'hand' : 'hands'} left aboard)`, 7);
     this.logEvent(`Took her as a prize \u2014 a crew of ${PRIZE_CREW} put aboard, she falls in astern`);
     this.persist();
   }
@@ -3470,7 +3470,7 @@ class Game {
     this.hud.gold.textContent = this.banked > 0
       ? `${this.gold} \u00b7 vault ${this.banked}` : this.gold;
     this.hud.weather.textContent = this.weatherState;
-    this.hud.crew.textContent = this.crew;
+    this.hud.crew.textContent = `${this.crew} ${this.crew === 1 ? 'hand' : 'hands'}`;
     this.combatPrompt.root.hidden = this.mode === 'below' || this.portui.open || this.maps.worldOpen
       || this.logui.open || document.getElementById('briefing').style.display !== 'none';
     this.combatPrompt.update(cannonPrompt(this.gunCool, matchMedia('(pointer:coarse)').matches));

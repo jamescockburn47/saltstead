@@ -1,4 +1,4 @@
-#captain-desk-open{pointer-events:auto;position:fixed;left:20px;bottom:70px;z-index:21;background:#132e33ed;border:1px solid #b79958;color:#f0dbb0;padding:10px 15px;border-radius:3px;font:14px Georgia,serif;box-shadow:0 3px 14px #0005;cursor:pointer;letter-spacing:.02em}
+#captain-desk-open{pointer-events:auto;position:fixed;left:18px;bottom:18px;z-index:21;background:#132e33ed;border:1px solid #b79958;color:#f0dbb0;padding:10px 15px;border-radius:3px;font:14px Georgia,serif;box-shadow:0 3px 14px #0005;cursor:pointer;letter-spacing:.02em}
 #captain-desk-open span{font-size:23px;vertical-align:middle;margin-right:8px;color:#d4ad61}
 #captain-desk-open kbd{font:11px sans-serif;margin-left:12px;opacity:.6}
 #captain-desk[hidden]{display:none}#captain-desk{--desk-ink:#273a36;--desk-paper:#ecdfc1;--desk-rule:#99815b55;position:fixed;inset:0;z-index:950;background:#07181c9c;display:grid;place-items:center;padding:28px;color:var(--desk-ink);font-family:Georgia,'Times New Roman',serif;box-sizing:border-box}
@@ -22,6 +22,7 @@
 
 body:has(#captain-desk:not([hidden])) #starter-guide{visibility:hidden}
 body:has(#captain-desk:not([hidden])) .combat-prompt{visibility:hidden}
+body.adventuring #captain-desk-open,body.adventuring #story-button{display:none}
 
 body:has(#port[style*="flex"]) #starter-guide{visibility:hidden}
 @media(max-width:680px){body.touch #captain-desk-open{bottom:200px}body.touch #starter-guide{bottom:260px;max-height:28vh;overflow:auto}}

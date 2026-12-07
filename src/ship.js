@@ -357,7 +357,9 @@ export function buildShip(def = SLOOP, legacyMasts) {
   // the sterncastle — the galleon's crown: a raised aftercastle with a poop
   // above it and an ochre band along the topsides, treasure-fleet style
   if (def.castle) {
-    const castleMat = woodMat({ base: [96, 62, 38], nPlanks: 5, seed: 17, vary: 0.12 });
+    const castleMat = woodMat({ base: [122, 82, 50], nPlanks: 5, seed: 17, vary: 0.13 });
+    const brassMat = new THREE.MeshPhongMaterial({ color: 0xd6b058, shininess: 48, flatShading: true });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd584 });
     const cw = (D.maxX + 0.1 * s) * 2;
     const z0 = D.minZ * 0.97, z1 = D.minZ * 0.42;
     const castle = new THREE.Mesh(new THREE.BoxGeometry(cw, 1.35 * s, z1 - z0), castleMat);
@@ -365,6 +367,35 @@ export function buildShip(def = SLOOP, legacyMasts) {
     group.add(castle);
     const poop = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.82, 0.7 * s, (z1 - z0) * 0.55), castleMat);
     poop.position.set(0, D.y + 1.6 * s, z0 + (z1 - z0) * 0.3);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(cw + 0.14 * s, 0.11 * s, z1 - z0 + 0.12 * s), brassMat);
+    cornice.position.set(0, D.y + 1.28 * s, (z0 + z1) / 2); group.add(cornice);
+    const poopTrim = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.88, 0.09 * s, (z1 - z0) * 0.6), brassMat);
+    poopTrim.position.set(0, D.y + 1.96 * s, z0 + (z1 - z0) * 0.3); group.add(poopTrim);
+    for (const [rowY, count, ww, wh] of [[D.y + 0.72 * s, 5, 0.22 * s, 0.34 * s], [D.y + 1.56 * s, 3, 0.24 * s, 0.28 * s]]) {
+      const span = cw * (count === 5 ? 0.68 : 0.48);
+      for (let i = 0; i < count; i++) {
+        const wx = -span / 2 + (span * i) / (count - 1);
+        const wz = count === 5 ? z0 - 0.03 * s : z0 + (z1 - z0) * 0.02 - 0.03 * s;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.07 * s, wh + 0.07 * s, 0.05 * s), brassMat);
+        frame.position.set(wx, rowY, wz); group.add(frame);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, 0.065 * s), glowMat);
+        pane.position.set(wx, rowY, wz - 0.01 * s); group.add(pane);
+      }
+    }
+    for (const side of [-1, 1]) for (const kz of [z0 + (z1 - z0) * 0.25, z0 + (z1 - z0) * 0.55]) {
+      const qFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.32 * s, 0.28 * s), brassMat);
+      qFrame.position.set(side * (cw / 2 + 0.02 * s), D.y + 0.74 * s, kz); group.add(qFrame);
+      const qPane = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.24 * s, 0.2 * s), glowMat);
+      qPane.position.set(side * (cw / 2 + 0.03 * s), D.y + 0.74 * s, kz); group.add(qPane);
+    }
+    for (const lx of [-cw * 0.28, 0, cw * 0.28]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * s, 0.03 * s, 0.34 * s, 5), brassMat);
+      post.position.set(lx, D.y + 2.1 * s, z0 + 0.08 * s); group.add(post);
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.06 * s, 0.22 * s, 6), glowMat);
+      lamp.position.set(lx, D.y + 2.3 * s, z0 + 0.08 * s); group.add(lamp);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.1 * s, 0.1 * s, 6), brassMat);
+      cap.position.set(lx, D.y + 2.45 * s, z0 + 0.08 * s); group.add(cap);
+    }
     group.add(poop);
     const bandMat = mat(0xc9a24a);
     for (const side of [-1, 1]) {

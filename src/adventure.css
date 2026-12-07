@@ -35,7 +35,7 @@ body.adventuring #helpbtn { display:none !important; }
 .combat-prompt strong { display:block; font:700 19px/1.4 system-ui,sans-serif; color:#ffe2a0; }
 .combat-prompt span { display:block; margin-top:3px; }
 .combat-prompt[hidden] { display:none; }
-.hud.combat-prompt { left:18px; transform:none; max-width:min(340px,calc(100vw - 36px)); }
+.hud.combat-prompt { left:18px; bottom:76px; transform:none; max-width:min(340px,calc(100vw - 36px)); }
 .adventuring #starter-guide { display:none; }
 .adventure-controls { position:absolute; bottom:70px; left:50%; transform:translateX(-50%);
   width:min(680px,90vw); display:flex; flex-direction:column; align-items:center; gap:8px; }

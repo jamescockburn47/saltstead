@@ -15,7 +15,7 @@ export class StoryRuntime {
     game.storyTools = this; // harbour services use the same runtime instance
     this.button = document.createElement('button'); this.button.id = 'story-button';
     this.button.textContent = 'Broken Atlas · F2';
-    this.button.style.cssText = 'position:fixed;right:16px;top:76px;z-index:60;padding:8px 12px;color:#e8d8b4;background:#172a31df;border:1px solid #a68b54;border-radius:4px;font:13px Georgia,serif;cursor:pointer';
+    this.button.style.cssText = 'position:fixed;right:112px;top:26px;z-index:21;padding:8px 12px;color:#e8d8b4;background:#172a31df;border:1px solid #a68b54;border-radius:4px;font:13px Georgia,serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)';
     this.button.onclick = () => this.toggleJournal(); document.body.appendChild(this.button);
     this.hint = document.createElement('aside'); this.hint.id = 'story-objective'; this.hint.hidden = true;
     this.hint.style.cssText = 'position:fixed;left:18px;bottom:68px;z-index:50;max-width:390px;padding:9px 12px;background:#12252ae8;border-left:2px solid #b69a61;color:#e8dfc9;font:13px/1.45 Georgia,serif;pointer-events:none';
