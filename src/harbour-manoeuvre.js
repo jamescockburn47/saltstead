@@ -1,6 +1,7 @@
 // Pure, collision-injected harbour manoeuvres. Every planned edge is either
 // a rotation in place or a translation at fixed yaw; clearMove owns the full
 // swept-hull terrain and solid check for that edge.
+import { dxWrap, wrapX } from './earth.js';
 
 const TAU = Math.PI * 2;
 const EPS = 1e-7;
@@ -16,9 +17,9 @@ const wrapAngle = (a) => {
 };
 const poseOk = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z)
   && Number.isFinite(p.yaw);
-const samePlace = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) <= EPS;
+const samePlace = (a, b) => Math.hypot(dxWrap(a.x, b.x), b.z - a.z) <= EPS;
 const sameYaw = (a, b) => Math.abs(wrapAngle(a.yaw - b.yaw)) <= EPS;
-const cleanPose = (p) => ({ x: p.x, z: p.z, yaw: wrapAngle(p.yaw) });
+const cleanPose = (p) => ({ x: wrapX(p.x), z: p.z, yaw: wrapAngle(p.yaw) });
 
 function uniquePoses(path) {
   const out = [];
@@ -52,7 +53,7 @@ function localRoute(from, target, spec, clearMove, search) {
   const direct = primitives(from, target, clearMove);
   if (direct) return [from, ...direct];
   if (!search) return null;
-  if (Math.hypot(target.x - from.x, target.z - from.z) > SEARCH_RADIUS) return null;
+  if (Math.hypot(dxWrap(from.x, target.x), target.z - from.z) > SEARCH_RADIUS) return null;
 
   const spacing = clamp(spec.beam * 1.25, 4, 8);
   const extent = Math.ceil(SEARCH_RADIUS / spacing);
@@ -60,10 +61,10 @@ function localRoute(from, target, spec, clearMove, search) {
   const startYaw = yaws.findIndex((yaw) => sameYaw({ yaw }, from));
   const key = (ix, iz, oi) => `${ix},${iz},${oi}`;
   const decode = (value) => value.split(',').map(Number);
-  const at = (ix, iz, oi) => ({ x: from.x + ix * spacing,
+  const at = (ix, iz, oi) => ({ x: wrapX(from.x + ix * spacing),
     z: from.z + iz * spacing, yaw: yaws[oi] });
   const startKey = key(0, 0, startYaw);
-  const queue = [{ key: startKey, score: Math.hypot(target.x - from.x, target.z - from.z), order: 0 }];
+  const queue = [{ key: startKey, score: Math.hypot(dxWrap(from.x, target.x), target.z - from.z), order: 0 }];
   const parent = new Map([[startKey, null]]);
   let queued = 1, found = null;
   const steps = [[0, 1], [1, 0], [0, -1], [-1, 0],
@@ -76,12 +77,12 @@ function localRoute(from, target, spec, clearMove, search) {
     // Long full-hull sweeps are expensive against real coastline data. The
     // direct route was tested once above; fallback uses short graph edges and
     // attempts the exact endpoint only from its neighbouring grid cells.
-    const nearTarget = Math.hypot(current.x - target.x, current.z - target.z) <= spacing * 1.5;
+    const nearTarget = Math.hypot(dxWrap(current.x, target.x), target.z - current.z) <= spacing * 1.5;
     const finish = nearTarget ? primitives(current, target, clearMove) : null;
     if (finish) { found = { currentKey, finish }; break; }
 
     const neighbours = steps.map(([dx, dz], order) => ({ dx, dz, order,
-      score: (current.x + dx * spacing - target.x) ** 2
+      score: dxWrap(wrapX(current.x + dx * spacing), target.x) ** 2
         + (current.z + dz * spacing - target.z) ** 2 }))
       .sort((a, b) => a.score - b.score || a.order - b.order);
     for (const { dx, dz } of neighbours) {
@@ -93,7 +94,7 @@ function localRoute(from, target, spec, clearMove, search) {
       const next = at(nx, nz, oi);
       if (!clearMove(current, next)) continue;
       parent.set(nextKey, currentKey);
-      queue.push({ key: nextKey, score: Math.hypot(next.x - target.x, next.z - target.z), order: queued++ });
+      queue.push({ key: nextKey, score: Math.hypot(dxWrap(next.x, target.x), target.z - next.z), order: queued++ });
     }
 
     // Adjacent values on the yaw circle keep each tested rotation local.
@@ -103,7 +104,7 @@ function localRoute(from, target, spec, clearMove, search) {
       const next = at(ix, iz, nextOi);
       if (!clearMove(current, next)) continue;
       parent.set(nextKey, currentKey);
-      queue.push({ key: nextKey, score: Math.hypot(next.x - target.x, next.z - target.z), order: queued++ });
+      queue.push({ key: nextKey, score: Math.hypot(dxWrap(next.x, target.x), target.z - next.z), order: queued++ });
     }
   }
   if (!found) return null;
@@ -184,7 +185,7 @@ export function stepManoeuvre(ship, state, dt, spec) {
     }
 
     next.phase = spec.length <= 13 ? 'sweeps' : 'kedge';
-    const dx = target.x - pose.x, dz = target.z - pose.z;
+    const dx = dxWrap(pose.x, target.x), dz = target.z - pose.z;
     const distance = Math.hypot(dx, dz), cruise = manoeuvreSpeed(spec);
     const finalEdge = samePlace(target, next.path[next.path.length - 1]);
     const approach = Math.max(4, spec.length * .3);
@@ -193,18 +194,18 @@ export function stepManoeuvre(ship, state, dt, spec) {
     if (finalEdge && distance > approach + EPS) {
       const toApproach = distance - approach;
       const used = Math.min(remaining, toApproach / cruise);
-      pose.x += dx / distance * cruise * used;
+      pose.x = wrapX(pose.x + dx / distance * cruise * used);
       pose.z += dz / distance * cruise * used;
       pose.yaw = target.yaw; remaining -= used; outputSpeed = cruise;
       if (used * cruise >= toApproach - EPS) continue;
       break;
     }
     const used = Math.min(remaining, distance / speed);
-    pose.x += dx / distance * speed * used;
+    pose.x = wrapX(pose.x + dx / distance * speed * used);
     pose.z += dz / distance * speed * used;
     pose.yaw = target.yaw; remaining -= used; outputSpeed = speed;
     if (used * speed >= distance - EPS) {
-      pose.x = target.x; pose.z = target.z; next.index++;
+      pose.x = wrapX(target.x); pose.z = target.z; next.index++;
       next.phase = edgePhase(next.path, next.index, spec);
     }
   }

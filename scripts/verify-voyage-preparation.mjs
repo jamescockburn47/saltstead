@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { CaptainRuntime } from '../src/captain-runtime.js';
 import { departureQuote, enduranceMinutes } from '../src/victualling-ui.js';
 import { interceptMark, QuarryPilot } from '../src/quarry-pilot.js';
 import { deckCameraDistance, frameNewHull } from '../src/ship-camera.js';
-import { SLOOP, BRIG } from '../src/shipphysics.js';
+import { SLOOP, BRIG, SPECS } from '../src/shipphysics.js';
+import { buildShip } from '../src/ship.js';
+import { frameFor } from '../src/shipframe.js';
 
 const game = { crew: 1, hullId: 'cutter', hullDef: { berths: 4 }, gold: 180, portui: { open: true } };
 const captain = new CaptainRuntime(game);
@@ -38,4 +41,24 @@ g.helmStopped = false; pilot.start(target); g.v2.observable = []; pilot.update(8
 assert.equal(pilot.id, null, 'tracking cannot follow an unseen target');
 const cam = {}; frameNewHull(cam, BRIG, 0);
 assert(cam.dist >= BRIG.length && cam.dist > deckCameraDistance(SLOOP));
-console.log('Voyage preparation: recruit/endurance/affordable purchase; moving safe intercept, stop/lost sight; hull camera distance bounds passed (rendering assessed separately).');
+// F12 durable frustum-containment check across all 7 hulls using main.js's exact 62° PerspectiveCamera rig.
+for (const [name, spec] of Object.entries(SPECS)) {
+  const { group } = buildShip(spec);
+  group.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(group);
+  const frame = frameFor(spec), c = {}; frameNewHull(c, spec, 0);
+  const target = new THREE.Vector3(0, frame.deck.y + 1.35, 0);
+  const camera = new THREE.PerspectiveCamera(62, 1440 / 900, 0.2, 4000);
+  camera.position.set(
+    target.x + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist,
+    target.y + Math.sin(c.pitch) * c.dist,
+    target.z + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist,
+  );
+  camera.lookAt(target); camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+    const p = new THREE.Vector3(x, y, z).project(camera);
+    assert(Math.abs(p.x) <= 0.98 && Math.abs(p.y) <= 0.98 && p.z >= -1 && p.z <= 1,
+      `${name}: buildShip corner (${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}) clipped frustum NDC (${p.x.toFixed(2)},${p.y.toFixed(2)})`);
+  }
+}
+console.log('Voyage preparation: recruit/endurance/affordable purchase; moving safe intercept, stop/lost sight; all 7 hulls frustum-contained.');

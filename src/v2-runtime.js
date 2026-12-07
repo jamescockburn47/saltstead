@@ -102,8 +102,8 @@ export class VoyageV2 {
   update(dt){
     const g=this.g,active=!g.portui.open&&!g.adventure.active;
     this.observeClock-=dt;if(this.observeClock<=0){this.observeClock=.8;
-      const range=3200*Math.max(.15,1-g.gloom*.8);
-      this.observable=g.merchants.sails().filter(m=>Math.hypot(dxWrap(g.ship.x,m.x),m.z-g.ship.z)<range).map(m=>({...m,name:`${profileFor(m).name} · ${Math.round(Math.hypot(dxWrap(g.ship.x,m.x),m.z-g.ship.z))} m`,observed:true,visible:true,audible:true,lineClear:seaLeg(g.ship.x,g.ship.z,m.x,m.z,0),observedAt:g.t}));
+      const vis=Math.max(.08,1-g.gloom),range=Math.max(2600,3200*vis),optical=vis<.22?45:3200*vis;
+      this.observable=g.merchants.sails().filter(m=>Math.hypot(dxWrap(g.ship.x,m.x),m.z-g.ship.z)<range).map(m=>{const d=Math.hypot(dxWrap(g.ship.x,m.x),m.z-g.ship.z);return {...m,name:`${profileFor(m).name} · ${Math.round(d)} m`,observed:true,visible:d<=optical,audible:d<=2600,lineClear:seaLeg(g.ship.x,g.ship.z,m.x,m.z,0),observedAt:g.t};});
     }
     const ll=worldToLatLon(g.ship.x,g.ship.z),fish=catchFor(Math.floor(g.t/90),ll.lat,ll.lon);
     this.cap=g.captaincy.update(dt,{activeSea:active,atPort:g.portui.open,prizeCrew:g.fleet.size()*PRIZE_CREW,fishingAllowed:g.ship.speed<=FISH_SPEED&&!g.overLand,fishingGround:{name:fish.name,value:fish.value,portions:Math.max(2,Math.ceil(fish.value/3))}});

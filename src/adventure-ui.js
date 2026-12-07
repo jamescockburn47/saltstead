@@ -38,7 +38,7 @@ export class AdventureUI {
     for (const button of this.root.querySelectorAll('[data-action]')) button.onclick = () => {
       const action = button.dataset.action;
       if (action === 'fire') controller.fire();
-      if (action === 'aim') controller.aiming = !controller.aiming;
+      if (action === 'aim' && controller.battle) controller.aiming = !controller.aiming;
       if (action === 'use') controller.use();
       if (action === 'heal') controller.heal();
       if (action === 'orders') controller.orders();

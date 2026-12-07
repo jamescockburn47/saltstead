@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { route } from '../src/lanes.js';
 import { seaDestination, seaRoute } from '../src/searoute.js';
 import { seaLeg, seaPath, segmentDistance } from '../src/sea-clearance.js';
+import { pilotClearance } from '../src/helm-pilot.js';
+import { shipCapsule } from '../src/collide.js';
+import { SPECS } from '../src/shipphysics.js';
 import { latLonToWorld, worldToLatLon, exactLand, elevation, eachCoastSegment,
   M_PER_DEG, dxWrap, wrapX } from '../src/earth.js';
 
@@ -90,6 +93,12 @@ assert(seaLeg(havana.x, havana.z, leaving[0].x, leaving[0].z, 0));
 assert(Math.hypot(leaving[0].x - havana.x, leaving[0].z - havana.z) <= 200);
 checkPath(leaving[0], leaving.slice(1), 'Havana egress');
 
+for (const spec of Object.values(SPECS)) {
+  const c = shipCapsule(0, 0, 0, spec);
+  const reach = Math.hypot(c.bx - c.ax, c.bz - c.az) * .5 + c.r;
+  assert(pilotClearance(spec) >= Math.ceil(reach + Math.max(0, -spec.groundLine) * 6.5),
+    `pilotClearance(${spec.length}m) must exceed capsule reach + seabed shoal`);
+}
 for (const file of ['searoute', 'sea-clearance', 'ocean-route', 'route-heap', 'sea-lanes', 'lanes', 'helm-pilot']) {
   assert(readFileSync(`src/${file}.js`, 'utf8').split('\n').length <= 300, `${file}: source size gate`);
 }

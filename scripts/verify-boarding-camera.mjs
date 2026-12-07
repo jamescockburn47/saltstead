@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { cameraState, pointerLook, stepCamera, displayedAngles } from '../src/boarding-camera.js';
 
 const input = { yaw: 0, pitch: 0, aiming: true, sway: { yaw: 0, pitch: 0 }, cool: 0, weapon: 'musket' };
@@ -37,4 +38,11 @@ assert.equal(rendered.pitch, moving.pitch + moving.swayPitch);
 assert.notEqual(rendered.yaw, .512, 'displayed reticle includes easing rather than pending input');
 assert.ok(Math.abs(moving.weaponRoll) < .12, 'reload pose does not snap');
 assert.ok(moving.swayYaw > 0 && moving.swayYaw < .012, 'focus sway changes ease instead of jumping');
+// F6 regression check: shore-leave town mode (battle === null) must never trigger ADS zoom on right-drag or KeyZ.
+const advSrc = readFileSync('src/adventure.js', 'utf8');
+assert.match(advSrc, /KeyZ'\s*&&\s*this\.battle/, 'KeyZ aiming is gated on active boarding battle');
+assert.match(advSrc, /this\.aiming\s*=\s*!!this\.battle/, 'right-drag aiming is gated on active boarding battle');
+const townCam = cameraState();
+stepCamera(townCam, { yaw: .3, pitch: 0, aiming: false, sway: { yaw: 0, pitch: 0 }, cool: 0 }, .5);
+assert.equal(townCam.fov, 70, 'shore-leave right-drag look retains full 70-degree FOV');
 console.log('verify-boarding-camera: smooth lens, weapon, sway, prompt input, shortest rotation and pointer spike rejection passed');

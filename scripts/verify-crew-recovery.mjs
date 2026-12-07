@@ -234,4 +234,20 @@ for (const [label, start, severity, sign] of [
   assert(probes.clear(current));
 }
 
+// F11 regression check: antimeridian seam-crossing recovery wraps x cleanly.
+{
+  const { WORLD_W, wrapX, dxWrap } = await import('../src/earth.js');
+  const seamStart = pose(WORLD_W / 2 - 2, 0, Math.PI / 2);
+  const probes = {
+    penalty: p => (dxWrap(seamStart.x, p.x) < 4 ? 1 : 0),
+    clear: p => dxWrap(seamStart.x, p.x) >= 4,
+  };
+  const plan = planRecovery(seamStart, SLOOP, probes);
+  assert(plan.ok, 'antimeridian recovery finds clear water across ±180° seam');
+  const res = run(seamStart, plan, SLOOP, 4);
+  assert.equal(res.state.phase, 'done');
+  assert(probes.clear(res.ship), 'antimeridian recovery completes on clear side of seam');
+  assert(res.ship.x <= WORLD_W / 2 && res.ship.x >= -WORLD_W / 2, 'x stays wrapped in world bounds');
+}
+
 console.log('verify-crew-recovery: OK — bounded safe paths, plateau/dog-leg escape, crew pace, dt and turn safety');

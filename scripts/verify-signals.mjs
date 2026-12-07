@@ -139,6 +139,42 @@ assert.equal(fog.request('meeting', { daylight: true, visibility: .1 }).phase, '
 fog.update(5, { visibility: .1 });
 assert.equal(fog.view().phase, 'attention', 'gun attracts attention but conveys no detailed request');
 
+// F13 regression check 1: full lockers finish cleanly instead of wedging in 'transferring'.
+{
+  const fullDonor = { ...donor, id: 'stores-full', stocks: { food: 10, water: 10, repair: 4 } };
+  const fullRt = new SignalRuntime({ contacts: () => [fullDonor], player: () => player,
+    receiveSupplies: () => ({ ok: false, accepted: { food: 0, water: 0, repair: 0 }, message: 'Lockers full' }),
+    setIntent: () => {} });
+  fullRt.request('provisions', { daylight: true });
+  for (let i = 0; i < 40 && fullRt.view(); i++) fullRt.update(.25, { daylight: true });
+  assert.equal(fullRt.view(), null, 'full lockers complete transfer cleanly instead of wedging forever');
+}
+
+// F13 regression check 2: cancelling after partial transfer and resuming transfers immediately on next 2s tick.
+{
+  const resumeDonor = { ...donor, id: 'stores-resume', stocks: { food: 14, water: 14, repair: 4 } };
+  const seen = { food: 0, water: 0, repair: 0 };
+  let totalGot = 0;
+  const resumeRt = new SignalRuntime({ contacts: () => [resumeDonor], player: () => player,
+    receiveSupplies: (payload) => {
+      const accepted = {};
+      for (const k of ['food', 'water', 'repair']) {
+        accepted[k] = Math.max(0, payload[k] - seen[k]);
+        seen[k] = Math.max(seen[k], payload[k]);
+        totalGot += accepted[k];
+      }
+      return { ok: true, accepted };
+    }, setIntent: () => {} });
+  resumeRt.request('provisions', { daylight: true });
+  for (let i = 0; i < 48; i++) resumeRt.update(.25, { daylight: true }); // 12s -> takes 10 food etc.
+  const beforeCancel = totalGot;
+  assert(beforeCancel >= 10, 'initial partial transfer moved stores');
+  resumeRt.cancel();
+  resumeRt.request('provisions', { daylight: true });
+  for (let i = 0; i < 18; i++) resumeRt.update(.25, { daylight: true }); // 2s ack + 2.5s transfer
+  assert(totalGot > beforeCancel, 'resumed transfer moves stores within 1 tick instead of stalling 10+ s');
+}
+
 for (const file of ['signal-rules.js', 'signal-runtime.js', 'signal-ui.js']) {
   assert(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').split('\n').length <= 300, `${file} line cap`);
 }

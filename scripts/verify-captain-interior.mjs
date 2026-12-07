@@ -38,6 +38,13 @@ for (const hull of HULLS) {
     const through = walkInterior(layout, doorAft, doorFore);
     assert(Math.hypot(through.x - doorFore.x, through.z - doorFore.z) < .05,
       `${hull.id}: cabin doorway remains physically open`);
+    // F12 regression check: ladder and stern bookshelf block walking/eye clipping.
+    const ladderZ = layout.frame.hatch.z + .4 * s;
+    const againstLadder = walkInterior(layout, { x: 0, z: layout.frame.hatch.z }, { x: 0, z: ladderZ });
+    assert(Math.abs(againstLadder.z - ladderZ) > .15, `${hull.id}: companionway ladder blocks walking through rungs`);
+    const shelfZ = layout.frame.minZ + .17;
+    const againstShelf = walkInterior(layout, { x: -.56 * s, z: -2.4 * s }, { x: -.56 * s, z: shelfZ });
+    assert(againstShelf.z > layout.frame.minZ + .34, `${hull.id}: stern bookshelf keeps belowCamera eye clear of books`);
   } else assert.deepEqual(layout.stations.map(s => s.id), ['voyage'], `${hull.id}: deck locker retains essentials`);
   for (const station of layout.stations) {
     const point = reachable(layout, start, station);

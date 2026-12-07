@@ -1,5 +1,6 @@
 // Pure automatic grounding recovery. The caller owns collision queries and
 // applies each returned pose through the normal ship/collision coordinator.
+import { dxWrap, wrapX } from './earth.js';
 
 const TAU = Math.PI * 2;
 const BEARINGS = 16;
@@ -37,14 +38,15 @@ function trace(from, to, initialPenalty, probes, spacing, budget) {
     const sample = samplePose(probes, to);
     return sample && !(sample.penalty <= EPS && !sample.clear) ? sample : null;
   }
-  const distance = Math.hypot(to.x - from.x, to.z - from.z);
+  const dx = dxWrap(from.x, to.x), dz = to.z - from.z;
+  const distance = Math.hypot(dx, dz);
   const steps = Math.max(1, Math.ceil(distance / spacing));
   let previous = initialPenalty;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const pose = {
-      x: from.x + (to.x - from.x) * t,
-      z: from.z + (to.z - from.z) * t,
+      x: wrapX(from.x + dx * t),
+      z: from.z + dz * t,
       yaw: from.yaw,
     };
     const sample = samplePose(probes, pose);
@@ -84,13 +86,13 @@ function rotationIsClear(pose, targetYaw, spec, probes, spacing, budget) {
 function makeCandidate(points, distance, start, spec, probes, spacing, bend, order, budget) {
   const end = points[points.length - 1];
   const previous = points.length > 2 ? points[points.length - 2] : start;
-  const dx = end.x - previous.x, dz = end.z - previous.z;
+  const dx = dxWrap(previous.x, end.x), dz = end.z - previous.z;
   const targetYaw = Math.atan2(dx, dz);
   const rotationHeld = !rotationIsClear(end, targetYaw, spec, probes, spacing, budget);
   const first = points[1];
-  const firstLength = Math.hypot(first.x - start.x, first.z - start.z) || 1;
-  const forwardDot = ((first.x - start.x) * Math.sin(start.yaw)
-    + (first.z - start.z) * Math.cos(start.yaw)) / firstLength;
+  const fdx = dxWrap(start.x, first.x), fdz = first.z - start.z;
+  const firstLength = Math.hypot(fdx, fdz) || 1;
+  const forwardDot = (fdx * Math.sin(start.yaw) + fdz * Math.cos(start.yaw)) / firstLength;
   return {
     points, distance, targetYaw: rotationHeld ? start.yaw : targetYaw,
     rotationHeld, score: distance + bend * spacing * .05
@@ -133,7 +135,7 @@ export function planRecovery(ship, spec, probes = {}) {
   let best = null, order = 0;
   const consider = (points, distance, bend = 0) => {
     const end = points[points.length - 1];
-    const displaced = Math.hypot(end.x - start.x, end.z - start.z);
+    const displaced = Math.hypot(dxWrap(start.x, end.x), end.z - start.z);
     const sample = samplePose(probes, end);
     if (!sample || sample.penalty > EPS || !sample.clear || (force && displaced + EPS < retreat)) return false;
     if (!recoveryPathClear(points, spec, probes, budget)) return false;
@@ -153,9 +155,9 @@ export function planRecovery(ship, spec, probes = {}) {
   // A saved clear pose is merely a candidate: a changed hull must pass the
   // current full-hull trace before it can use that history.
   if (finitePose(probes.lastSafe)) {
-    const saved = { x: probes.lastSafe.x, z: probes.lastSafe.z, yaw: ship.yaw };
+    const saved = { x: wrapX(probes.lastSafe.x), z: probes.lastSafe.z, yaw: ship.yaw };
     const checked = trace(start, saved, initial.penalty, probes, spacing, budget);
-    if (checked) consider([start, saved], Math.hypot(saved.x - start.x, saved.z - start.z));
+    if (checked) consider([start, saved], Math.hypot(dxWrap(start.x, saved.x), saved.z - start.z));
   }
 
   // Scan all straight bearings before the more expensive dog-legs. Equal
@@ -167,7 +169,7 @@ export function planRecovery(ship, spec, probes = {}) {
     let from = start, penalty = initial.penalty, travelled = 0;
     while (travelled < limit - EPS) {
       const length = Math.min(segment, limit - travelled);
-      const pivot = { x: from.x + firstDirection.x * length,
+      const pivot = { x: wrapX(from.x + firstDirection.x * length),
         z: from.z + firstDirection.z * length, yaw: ship.yaw };
       const checked = trace(from, pivot, penalty, probes, spacing, budget);
       if (!checked) break;
@@ -189,7 +191,7 @@ export function planRecovery(ship, spec, probes = {}) {
         while (travelled + secondTravel < limit - EPS
           && (!best || travelled + secondTravel < best.score - EPS)) {
           const secondLength = Math.min(segment, limit - travelled - secondTravel);
-          const next = { x: end.x + secondDirection.x * secondLength,
+          const next = { x: wrapX(end.x + secondDirection.x * secondLength),
             z: end.z + secondDirection.z * secondLength, yaw: ship.yaw };
           const secondCheck = trace(end, next, endPenalty, probes, spacing, budget);
           if (!secondCheck) break;
@@ -229,14 +231,14 @@ export function stepRecovery(ship, state, dt, spec, crew = 0) {
   while (next.phase === 'backing' && remaining > EPS) {
     const mark = next.path[next.index];
     if (!mark) { next.phase = next.rotationHeld ? 'done' : 'turning'; break; }
-    const dx = mark.x - pose.x, dz = mark.z - pose.z, distance = Math.hypot(dx, dz);
+    const dx = dxWrap(pose.x, mark.x), dz = mark.z - pose.z, distance = Math.hypot(dx, dz);
     if (distance <= EPS) { next.index++; continue; }
     const used = Math.min(remaining, distance / speed);
-    pose.x += dx / distance * speed * used;
+    pose.x = wrapX(pose.x + dx / distance * speed * used);
     pose.z += dz / distance * speed * used;
     pose.yaw = state.path[0].yaw;
     remaining -= used;
-    if (used * speed >= distance - EPS) { pose.x = mark.x; pose.z = mark.z; next.index++; }
+    if (used * speed >= distance - EPS) { pose.x = wrapX(mark.x); pose.z = mark.z; next.index++; }
   }
   if (next.phase === 'backing' && !next.path[next.index]) {
     next.phase = next.rotationHeld ? 'done' : 'turning';

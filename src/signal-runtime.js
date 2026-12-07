@@ -23,6 +23,7 @@ export function acceptSignalState(raw) {
       recipientId: active.recipientId, targetId: safeId(active.targetId) ? active.targetId : null,
       phase: active.phase, elapsed: Math.max(0, Number.isFinite(active.elapsed) ? active.elapsed : 0),
       transferElapsed: Math.max(0, Number.isFinite(active.transferElapsed) ? active.transferElapsed : 0),
+      ...(active.transferSent ? { transferSent: stock(active.transferSent) } : {}),
       lastSeen: active.lastSeen && Number.isFinite(active.lastSeen.x) && Number.isFinite(active.lastSeen.z)
         ? { x: active.lastSeen.x, z: active.lastSeen.z } : null } : null };
 }
@@ -151,20 +152,28 @@ export class SignalRuntime {
     active.transferElapsed += dt;
     const ticks = Math.floor(active.transferElapsed / 2);
     const offered = this.state.offered[donor.id] || { food: 0, water: 0, repair: 0 };
+    const sent = active.transferSent || (active.transferSent = { food: 0, water: 0, repair: 0 });
     const payload = {};
+    let requested = 0;
     for (const kind of KINDS) {
-      const due = Math.max(0, ticks * (kind === 'repair' ? 1 : 2) - (offered[kind] || 0));
-      payload[kind] = (offered[kind] || 0) + Math.min(stocks[kind] || 0, due);
+      const due = Math.max(0, ticks * (kind === 'repair' ? 1 : 2) - (sent[kind] || 0));
+      const grant = Math.min(stocks[kind] || 0, due);
+      requested += grant;
+      payload[kind] = (offered[kind] || 0) + grant;
     }
-    if (Object.keys(payload).every((k) => payload[k] <= (offered[k] || 0))) return;
+    if (requested <= 0) return;
     const result = this.options.receiveSupplies?.(payload, `signal:${donor.id}`) || { ok: false, accepted: {} };
+    let totalAccepted = 0;
     for (const kind of KINDS) {
       const accepted = Math.max(0, result.accepted?.[kind] || 0);
+      totalAccepted += accepted;
       stocks[kind] = Math.max(0, stocks[kind] - accepted);
       offered[kind] = (offered[kind] || 0) + accepted;
+      sent[kind] = (sent[kind] || 0) + accepted;
     }
     this.state.offered[donor.id] = offered;
-    if (result.ok && Object.values(result.accepted || {}).some((n) => n > 0)) {
+    if (totalAccepted === 0) return this.finish('Lockers are full — transfer complete.');
+    if (result.ok && totalAccepted > 0) {
       this.emit('transfer', result.message || 'Stores pass slowly across the rail.');
     }
   }

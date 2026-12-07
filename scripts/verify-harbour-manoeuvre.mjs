@@ -173,4 +173,16 @@ assert.deepEqual(
   assert(Math.hypot(step.pose.x - from.x, step.pose.z - from.z) > 0);
 }
 
+// F11 regression check: antimeridian seam-crossing manoeuvre stays short and wrapped.
+{
+  const { WORLD_W, wrapX, dxWrap } = await import('../src/earth.js');
+  const from = pose(WORLD_W / 2 - 3, 0, Math.PI / 2);
+  const to = pose(wrapX(WORLD_W / 2 + 5), 0, Math.PI / 2);
+  const plan = planManoeuvre(from, [to], SLOOP, () => true);
+  assert(plan.ok, 'antimeridian harbour manoeuvre succeeds');
+  const res = run(from, plan, SLOOP);
+  assert.equal(res.state.phase, 'done');
+  assert(Math.abs(dxWrap(res.ship.x, to.x)) < EPS && Math.abs(res.ship.z - to.z) < EPS, 'arrives across seam');
+}
+
 console.log('verify-harbour-manoeuvre: OK — swept detours, ordered berths, damaged crew drive and castoff');

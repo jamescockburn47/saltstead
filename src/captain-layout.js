@@ -16,6 +16,8 @@ export function captainLayout(spec, below = true) {
     {x:-.7*s,z:-1.8*s,w:.8*s,d:.12*s}, {x:.7*s,z:-1.8*s,w:.8*s,d:.12*s},
     {x:-.42*s,z:-2.95*s,w:.78*s,d:.64*s},
     {x:.77*s,z:-3.13*s,w:.5*s,d:1.25*s},
+    {x:-.56*s,z:H.minZ+.17,w:.9*s,d:.32},
+    {x:0,z:H.hatch.z+.4*s,w:.74*s,d:.18*s},
     {x:-.86*s,z:.7*s,w:.42*s,d:1.3*s},
     {x:.83*s,z:.2*s,w:.42*s,d:1.2*s},
     {x:.83*s,z:1.8*s,w:.42*s,d:.75*s},

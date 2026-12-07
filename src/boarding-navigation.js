@@ -49,7 +49,8 @@ export function boardingWaypoint(ground, actor, target) {
   if (boardingSegmentClear(ground, actor, goal)) return goal;
   let route = routes.get(actor);
   if (!route || route.ground !== ground || distance(route.goal, goal) > .65 || !route.path.length
-    || !boardingSegmentClear(ground, actor, route.path[0])) {
+    || !boardingSegmentClear(ground, actor, route.path[0])
+    || (route.path.length === 1 && distance(actor, route.path[0]) < .15 && distance(route.goal, goal) > .05)) {
     route = { ground, goal, path: findPath(ground, actor, goal) }; routes.set(actor, route);
   }
   // Shortcut only over an exactly clear segment; never cut an obstacle corner.

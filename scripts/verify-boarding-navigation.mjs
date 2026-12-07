@@ -61,4 +61,22 @@ for (const hull of hulls) {
 }
 for (const name of ['boarding-ground', 'boarding-space', 'boarding-navigation', 'boarding-scene'])
   assert(readFileSync(`src/${name}.js`, 'utf8').split('\n').length <= 300);
+// F7 regression check: moving target shifting <= 0.65 m around a cover corner triggers replan instead of stalling.
+{
+  const g = boardingGround('brig', 'brig'), deck = g.decks[1];
+  const crate = g.cover.find(o => o.kind === 'crate' && o.x > g.bridges[0].x);
+  const start = safeBoardingPosition(g, { x: crate.x, z: crate.z - crate.d / 2 - .65 }, [], deck);
+  const t0 = safeBoardingPosition(g, { x: crate.x + crate.w / 2 + .45, z: crate.z + crate.d / 2 + .2 }, [], deck);
+  const t1 = safeBoardingPosition(g, { x: crate.x, z: crate.z + crate.d / 2 + .55 }, [], deck);
+  if (t0 && t1 && Math.hypot(t1.x - t0.x, t1.z - t0.z) <= .65) {
+    const actor = { ...start };
+    for (let s = 0; s < 400 && Math.hypot(t0.x - actor.x, t0.z - actor.z) > .08; s++) {
+      const wp = boardingWaypoint(g, actor, t0), dx = wp.x - actor.x, dz = wp.z - actor.z, d = Math.hypot(dx, dz);
+      if (d > 0) moveBoarder(g, actor, dx / d * Math.min(d, .08), dz / d * Math.min(d, .08));
+    }
+    const wpAfterShift = boardingWaypoint(g, actor, t1);
+    assert(Math.hypot(wpAfterShift.x - actor.x, wpAfterShift.z - actor.z) > .05,
+      'small corner shift <= 0.65m must replan instead of stalling at old waypoint');
+  }
+}
 console.log(`Boarding navigation: ${journeys} bidirectional obstacle/ship routes, every hull pairing, legal spawns, cannon/mast coverage and no tunnelling pass.`);

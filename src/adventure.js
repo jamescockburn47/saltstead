@@ -39,7 +39,7 @@ export class Adventure {
       if (e.code === 'KeyH') this.heal();
       if (e.code === 'KeyC') this.orders();
       if (e.code === 'KeyF' || e.code === 'Space') this.fire();
-      if (e.code === 'KeyZ') this.aiming = !this.aiming;
+      if (e.code === 'KeyZ' && this.battle) this.aiming = !this.aiming;
       const weapon = { Digit1: 'pistol', Digit2: 'musket', Digit3: 'sword' }[e.code];
       if (weapon && this.battle) selectWeapon(this.player, weapon);
       if (e.code === 'Escape') this.ui.show('Paused', 'The voyage waits.', [
@@ -53,7 +53,7 @@ export class Adventure {
       if (!this.active) return;
       e.stopImmediatePropagation(); e.preventDefault();
       if (!this.ui.panel.hidden) return;
-      if (e.button === 2) { this.drag = true; this.aiming = true; this.pointer = { x: e.clientX, y: e.clientY }; }
+      if (e.button === 2) { this.drag = true; this.aiming = !!this.battle; this.pointer = { x: e.clientX, y: e.clientY }; }
       if (e.button === 0) this.fire();
     }, true);
     addEventListener('mouseup', e => { if (e.button === 2) { this.drag = false; this.aiming = false; this.pointer = null; } });
@@ -200,7 +200,8 @@ export class Adventure {
       let x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
       let z = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
       const length = Math.hypot(x, z) || 1; x /= length; z /= length;
-      const speed = this.aiming ? 1.5 : this.layout ? 5 : 3.2;
+      const aiming = !!this.battle && this.aiming;
+      const speed = aiming ? 1.5 : this.layout ? 5 : 3.2;
       const dx = (z * Math.sin(this.yaw) - x * Math.cos(this.yaw)) * speed * combatDt;
       const dz = (z * Math.cos(this.yaw) + x * Math.sin(this.yaw)) * speed * combatDt;
       if (this.layout) moveBody(this.player, dx, dz, this.layout.bounds, this.layout.buildings);
@@ -212,9 +213,10 @@ export class Adventure {
       }
     }
     this.camera.aspect = innerWidth / innerHeight;
-    this.sway = this.battle ? aimSway(this.battle, this.aiming, this.player.moving) : { yaw: 0, pitch: 0 };
+    const battleAim = !!this.battle && this.aiming;
+    this.sway = this.battle ? aimSway(this.battle, battleAim, this.player.moving) : { yaw: 0, pitch: 0 };
     this.cameraMotion ||= cameraState(this.yaw, this.pitch);
-    stepCamera(this.cameraMotion, { yaw: this.yaw, pitch: this.pitch, aiming: this.aiming,
+    stepCamera(this.cameraMotion, { yaw: this.yaw, pitch: this.pitch, aiming: battleAim,
       sway: this.sway, cool: this.player.cool, weapon: this.player.weapon }, dt);
     this.camera.fov = this.cameraMotion.fov; this.camera.updateProjectionMatrix();
     const view = displayedAngles(this.cameraMotion), dir = aimDirection(view.yaw, view.pitch);

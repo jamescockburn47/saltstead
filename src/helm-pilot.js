@@ -4,10 +4,14 @@
 import { helmRoute } from './helmsman.js';
 import { dxWrap, wrapX } from './earth.js';
 import { wrapAngle } from './sailing.js';
+import { shipCapsule } from './collide.js';
+import { hullDimensions } from './shipframe.js';
 
 export function pilotClearance(spec) {
-  return spec.groundLine <= -3 ? 32 : spec.groundLine <= -2.4 ? 24
-    : spec.groundLine <= -1.8 ? 16 : 12;
+  const c = shipCapsule(0, 0, 0, spec);
+  const reach = Math.hypot(c.bx - c.ax, c.bz - c.az) * .5 + c.r;
+  const shoal = Math.max(0, -spec.groundLine) * 6.5;
+  return Math.max(12, Math.ceil(reach + shoal + 2));
 }
 
 export function pilotOrder(ship, route, index, wind, t, skill, sheets, current, coast, clear) {
@@ -37,17 +41,18 @@ export function pilotOrder(ship, route, index, wind, t, skill, sheets, current, 
 // Sweep the full hull footprint through the actual displacement, including
 // currents and breakers. Endpoint-only tests let a narrow bank be jumped.
 export function safeHullMove(from, to, spec, groundAt) {
+  const dim = hullDimensions(spec);
   const dx = dxWrap(from.x, to.x), dz = to.z - from.z;
   const dyaw = wrapAngle(to.yaw - from.yaw);
-  const distance = Math.hypot(dx, dz) + Math.abs(dyaw) * spec.length / 2;
+  const distance = Math.hypot(dx, dz) + Math.abs(dyaw) * dim.length / 2;
   const steps = Math.max(1, Math.ceil(distance / 1.5));
   const penetration = (p) => {
     const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
     let depth = 0;
     for (const [f, b] of [[0, 0], [.5, 0], [-.5, 0], [0, .5], [0, -.5],
       [.35, .35], [.35, -.35], [-.35, .35], [-.35, -.35]]) {
-      depth += Math.max(0, groundAt(wrapX(p.x + sy * f * spec.length + cy * b * spec.beam),
-        p.z + cy * f * spec.length - sy * b * spec.beam) - spec.groundLine);
+      depth += Math.max(0, groundAt(wrapX(p.x + sy * f * dim.length + cy * b * dim.width),
+        p.z + cy * f * dim.length - sy * b * dim.width) - spec.groundLine);
     }
     return depth;
   };
