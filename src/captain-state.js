@@ -1,14 +1,15 @@
 // Captaincy's persisted ledger. Pure: no THREE, DOM, clock or storage I/O.
 // Quantities stay fractional so active-sea time survives frame and save boundaries.
 import { validResearchFinding } from './captain-research.js';
+import { HULLS } from './shipyard.js';
 
 export const CAPTAIN_STATE_VERSION = 1;
 export const ORDERS = ['balanced', 'repair', 'recover', 'action', 'fishing'];
 export const STORE_RATES = Object.freeze({ food: 1 / 300, water: 1 / 240 });
 export const ACTIVE_STEP = 1;
 
-const HULL_INDEX = ['sloop', 'cutter', 'schooner', 'brig', 'corvette', 'frigate', 'galleon'];
-const HULL_BERTHS = [1, 4, 8, 12, 18, 26, 36];
+const HULL_INDEX = HULLS.map(h => h.id);
+const HULL_BERTHS = HULLS.map(h => h.berths);
 const REPAIR_CAPACITY = [4, 7, 12, 24, 36, 52, 72];
 const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, finite(v, lo)));

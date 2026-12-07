@@ -1,5 +1,6 @@
-import * as THREE from 'three';
 import { CaptainRuntime } from './captain-runtime.js';
+import { inAnchorage } from './port.js';
+import { positionBelowCamera } from './ship-camera.js';
 import { CaptainDesk } from './captain-desk.js';
 import { CaptainObservations } from './captain-observations.js';
 import { captainLayout, nearestCaptainStation } from './captain-layout.js';
@@ -53,7 +54,7 @@ export class VoyageV2 {
   attach(){const g=this.g;g.shipGroup.add(this.rig.group);this.rig.group.position.set(-.8*g.shipFrame.scale,g.shipFrame.deck.y,0);this.layout=captainLayout(g.spec,!!g.hullDef.below);}
   hullAccess(id){const g=this.g,a=storyHullAccess(g.story,id,g.hullId),c=careerHullAccess(g.career,id,g.hullId);return a.allowed?a:c.allowed?c:{allowed:false,reason:`${c.reason} Or earn the corresponding Atlas charter.`};}
   service(kind,announce=true){const g=this.g,p=g.port;
-    const result=p&&p.dist<=900&&Math.abs(g.ship.speed)<2?serviceAllowed(p.haven.id,g.faction,g.career,kind):null;
+    const result=p&&inAnchorage(p.dist,g.ship.speed)?serviceAllowed(p.haven.id,g.faction,g.career,kind):null;
     const allowed=!!result?.allowed;if(!allowed&&announce)g.say(result?.reason||'Enter an admitted harbour and heave to for service.',6);return allowed;
   }
   canAttack(target,action='fire',announce=true){
@@ -136,9 +137,5 @@ export class VoyageV2 {
     if(!spot)return {message:'No safe arrival berth has been found; remain afloat and seek local help.'};
     const result=g.captaincy.distressAssist();g.gold=Math.floor(g.gold*.75);Object.assign(g.ship,spot,{speed:0,rudder:0});g.course=null;g.route=null;g.maps.course=null;g.geoClock=0;g.signals.cancel();g.commandDesk.hide();g.logEvent(`Distress passage accepted to ${port.haven.name}`);return result;
   }
-  belowCamera(){const g=this.g;if(g.mode!=='below')return;
-    g.shipGroup.updateMatrixWorld();const eye=g.shipGroup.localToWorld(new THREE.Vector3(g.cap.x,g.holdFrame.y+1.52,g.cap.z));
-    const cp=g.cam.pitch,yaw=g.cam.yaw;const direction=new THREE.Vector3(-Math.sin(yaw)*Math.cos(cp),-Math.sin(cp),-Math.cos(yaw)*Math.cos(cp)).transformDirection(g.shipGroup.matrixWorld);
-    g.camera.position.copy(eye);g.camera.up.set(0,1,0);g.camera.lookAt(eye.clone().add(direction));g.captain.group.visible=false;
-  }
+  belowCamera(){positionBelowCamera(this.g);}
 }

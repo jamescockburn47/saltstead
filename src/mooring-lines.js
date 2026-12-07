@@ -1,6 +1,7 @@
 // Visible made-fast lines and a buoy for deep-water port calls. Procedural only.
 import * as THREE from 'three';
 import { waterfront } from './harbour-water.js';
+import { frameFor, hullDimensions } from './shipframe.js';
 
 export class MooringLines {
   constructor(scene) {
@@ -27,7 +28,7 @@ export class MooringLines {
     if (!this.group.visible) return;
     const berth = pilot.berth, road = berth.kind === 'roadstead';
     const layout = waterfront(pilot.destination.place), yaw = g.ship.yaw;
-    const side = berth.side || 1, scale = g.spec.length / 9;
+    const side = berth.side || 1, frame = frameFor(g.spec), dim = hullDimensions(g.spec);
     const dock = berth.kind === 'quay' ? layout.quay : layout.jetty;
     const nearest = p => {
       const sy = Math.sin(dock.yaw), cy = Math.cos(dock.yaw);
@@ -44,8 +45,8 @@ export class MooringLines {
     for (let i = 0; i < 2; i++) {
       // Choose the gunwale nearest the actual dock, independent of its orientation.
       const toward = (dock.x - g.ship.x) * Math.cos(yaw) - (dock.z - g.ship.z) * Math.sin(yaw);
-      const local = new THREE.Vector3((road ? side : Math.sign(toward)) * 1.6 * scale,
-        1.2 * scale, (i ? 1 : -1) * g.spec.length * .25);
+      const local = new THREE.Vector3((road ? side : Math.sign(toward)) * (dim.width * .48),
+        frame.deck.y + .45, (i ? 1 : -1) * dim.length * .24);
       const start = g.shipGroup.localToWorld(local);
       const end = road ? this.buoy.position.clone().add(new THREE.Vector3(0, .85, 0)) : nearest(start);
       const positions = this.lines[i].geometry.attributes.position;

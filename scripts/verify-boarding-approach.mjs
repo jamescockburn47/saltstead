@@ -30,6 +30,11 @@ assert.equal(boardingStrength({ crew: { effectiveCrew: 7.8 }, allocations: {
   resting: 2, fishing: 1, repair: 1 } }, 12), 3, 'only fit hands released from work enter combat');
 assert.equal(boardingStrength({ crew: { effectiveCrew: 5 }, allocations: {} }, 2), 2, 'boarding party is capped by actual headcount');
 assert.equal(boardingStrength({ crew: { effectiveCrew: 0 }, allocations: {} }, 0), 0, 'captain can fight without inventing hands');
+// F10 regression checks: boardingStrength matches captain-work.js::actionReadiness on care and sailing floor.
+assert.equal(boardingStrength({ crew: { effectiveCrew: 8 }, allocations: { care: 2, sailing: 2, repair: 0, fishing: 0, resting: 0 } }, 10), 6,
+  'recover order hands tending wounded (care) cannot also board');
+assert.equal(boardingStrength({ crew: { effectiveCrew: 3 }, allocations: { sailing: 2, resting: 2, repair: 0, care: 0, fishing: 0 } }, 4), 2,
+  'sailing watch floor matches actionReadiness');
 const casualtyGame = { crew: 8, captaincy: { takeWounds(n) { this.total = (this.total || 0) + n;
   return { ok: true, wounded: this.total }; } } };
 assert.deepEqual(settleBoardingCasualties(casualtyGame, { losses: 2, wounded: 3 }),

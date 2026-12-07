@@ -1,5 +1,7 @@
 # Saltstead — working instructions
 
+> **Canonical instructions live in [AGENTS.md](AGENTS.md).** Keep `AGENTS.md` authoritative for V2 captaincy, careers, harbours, boarding, hooks, and verify gates; the summary below is retained for compatibility.
+
 Procedural sea-rover game on a scaled real-world Earth (Vite + Three.js) — sibling to
 Moorstead (`C:\Users\James\Desktop\Moorcraft`), same identity: **procedural-only, zero
 assets, browser-first, deterministic, verify-gated**. Public client:

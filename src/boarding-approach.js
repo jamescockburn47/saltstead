@@ -4,15 +4,15 @@ import { dxWrap } from './earth.js';
 import { SCHOONER, CORVETTE, FRIGATE, SPECS } from './shipphysics.js';
 import { hullForTraffic } from './traffic-profile.js';
 import { shipCapsule } from './collide.js';
+import { actionReadiness } from './captain-work.js';
 
 export const GRAPPLE_SECONDS = 5;
 export function boardingStrength(report, headcount = 0) {
   const crew = Math.max(0, Math.floor(Number(headcount) || 0));
-  const effective = Math.max(0, Number(report?.crew?.effectiveCrew) || 0);
-  const allocation = report?.allocations || {};
-  const away = ['resting', 'fishing', 'repair']
-    .reduce((sum, kind) => sum + Math.max(0, Number(allocation[kind]) || 0), 0);
-  return Math.floor(Math.max(0, Math.min(crew, effective - away)));
+  const ready = Number.isFinite(report?.crew?.actionReady)
+    ? report.crew.actionReady
+    : actionReadiness(report?.allocations, report?.crew);
+  return Math.floor(Math.max(0, Math.min(crew, ready)));
 }
 export function settleBoardingCasualties(game, battle = {}) {
   const headcount = Math.max(0, Math.floor(Number(game?.crew) || 0));

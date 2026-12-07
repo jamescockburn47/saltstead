@@ -1,8 +1,9 @@
 // Persistent career ledger and deterministic mission transition. Pure: no THREE/DOM.
 import { missionsFor, missionById } from './career-missions.js';
 import { policyFor } from './port-policy.js';
+import { HULLS } from './shipyard.js';
 
-const HULL_ORDER = ['sloop', 'cutter', 'schooner', 'brig', 'corvette', 'frigate', 'galleon'];
+const HULL_ORDER = HULLS.map(h => h.id);
 const COMMISSIONS = ['active', 'suspended', 'revoked'];
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const unique = values => [...new Set(Array.isArray(values) ? values : [])];

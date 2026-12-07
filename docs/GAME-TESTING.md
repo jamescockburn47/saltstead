@@ -10,7 +10,9 @@ change.
 
 | Command | What it establishes |
 |---|---|
-| `npm run verify` | Canonical deterministic gate; core arithmetic, eligibility, conservation, provenance, replay, saves, routing and module boundaries. |
+| `npm run verify` | Canonical deterministic gate (all `verify-*.mjs` scripts, `verify:v2`, `verify:harbour`, hook parity, dynamic 300-line & pure-module isolation); core arithmetic, eligibility, conservation, provenance, replay, saves, routing and module boundaries. |
+| `npm run verify:harbour` | Generated berth byte-check + harbour physics, automatic grounding recovery, manoeuvres and runtime arrival/castoff. |
+| `npm run live:harbour -- URL` | Real browser main-loop harbour berthing, grounding recovery and castoff across Sloop, damaged Brig and Galleon. |
 | `npm run build` | Production bundle can compile; not a gameplay or visual verdict. |
 | `npm run live:v2` | Fresh faction/home entry, seven desk pages, narrow viewport, real interior station, harbour purchase/Continue, signal transfer, misconduct, truce and distress integration. |
 | `npm run live:v2-prize -- URL` | Ordinary paid trial → earned cutter → paid crew and provisions → moving quarry → combat → capture → home sale. Rejects a different captured ship or a granted outcome. See current verdict before treating this as passing evidence. |

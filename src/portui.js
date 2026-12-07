@@ -79,8 +79,8 @@ export class PortUI {
       ? `The shipwright \u2014 no finer hull on the ladder than your ${hullById(hullId).name}`
       : !access.allowed ? `The shipwright — ${access.reason} Open the story journal (F2).`
       : gold < price
-        ? `The shipwright \u2014 a ${next.name.toUpperCase()} runs ${next.price} doubloons (you\u2019re short)`
-        : `Build a ${next.name.toUpperCase()} \u2014 ${price} doubloons ${credit ? '(900 earned credit applied) ' : ''}`
+        ? `The shipwright \u2014 a ${next.name.toUpperCase()} runs ${price} doubloons${credit ? ` (${credit} earned credit applied)` : ''} (you\u2019re short)`
+        : `Build a ${next.name.toUpperCase()} \u2014 ${price} doubloons ${credit ? `(${credit} earned credit applied) ` : ''}`
           + `(${next.guns} guns a side \u00b7 ${next.berths} berths \u00b7 faster, but she draws deep)`;
     this.status.textContent = `${gold} doubloons in the chest \u00b7 ${crew} hands aboard`
       + (fleetSize ? ` \u00b7 ${fleetSize} prize${fleetSize > 1 ? 's' : ''} astern` : '');

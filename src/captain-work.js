@@ -77,8 +77,9 @@ export function orderPreview(options = {}) {
 }
 
 export function actionReadiness(plan, capability) {
-  const away = plan.repair + plan.care + plan.fishing + plan.resting;
-  return Math.max(plan.sailing, capability.effectiveCrew - away, 0);
+  const away = Math.max(0, Number(plan?.repair) || 0) + Math.max(0, Number(plan?.care) || 0)
+    + Math.max(0, Number(plan?.fishing) || 0) + Math.max(0, Number(plan?.resting) || 0);
+  return Math.max(Math.max(0, Number(plan?.sailing) || 0), (Number(capability?.effectiveCrew) || 0) - away, 0);
 }
 
 function consume(store, rate, mouths, seconds, priorShortage) {

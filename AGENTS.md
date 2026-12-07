@@ -22,7 +22,7 @@ assets, browser-first, deterministic, verify-gated**. Public client:
  check (flora is guarded inside verify-shoredecor).
 - `src/earthdata.js` is **generated** by `scripts/build-earthdata.mjs` from Natural
   Earth (coastlines, rivers, mountain ranges) — never edit by hand. Enforced: a
-  PreToolUse hook (`.Codex/settings.json` → `scripts/hook-guard-earthdata.mjs`)
+  PreToolUse hooks (`.claude/settings.json`, `.codex/hooks.json` → `scripts/hook-guard-earthdata.mjs`, `.agents/hooks.json` → `.agents/hooks/guard-generated-and-deploy.mjs`, verified by `scripts/verify-hooks.mjs`)
   denies Edit/Write to it and shell writes at it (redirects, `sed -i`, `tee`,
   `cp`/`mv` onto it, `rm`, `Set-Content`…); reads and regeneration pass.
 
@@ -266,7 +266,7 @@ port service and actual action must agree. Research needs observed evidence;
 mission progress needs committed sea outcomes. Signal aid uses existing observed
 ships with finite stock and actual rendezvous, never an instant spawned escort.
 
-`npm run verify` includes `verify:v2`, which also gates new source files at 300
+`npm run verify` includes `verify:v2` and `verify:harbour`, and dynamically gates every `src/*.js` module at 300 logical lines outside the explicit legacy allowlist in `scripts/verify-v2-structure.mjs`, plus pure-module isolation and hook parity.
 logical lines. Existing `main.js`, `ship.js`, `merchantlayer.js` and `mapui.js`
 remain deliberate legacy exceptions; new responsibilities belong in small modules.
 `npm run live:v2` covers starts, desk/interior, phone-width UI, resupply, misconduct,

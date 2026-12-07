@@ -140,6 +140,12 @@ export const RIVER_COORDS_B64 = '${b64(rivers.coords)}';
 export const MTN_OFFSETS_B64 = '${b64(mtns.offsets)}';
 export const MTN_COORDS_B64 = '${b64(mtns.coords)}';
 `;
-writeFileSync('src/earthdata.js', out);
-console.log(`earthdata: land ${landRings.length}/${land.total}, rivers ${riverLines.length}/${rivers.total}, `
-  + `mtns ${mtnRings.length}/${mtns.total}, ${(out.length / 1024).toFixed(0)} KB JS — sanity green`);
+if (process.argv.includes('--check')) {
+  const existing = readFileSync('src/earthdata.js', 'utf8').replace(/\r\n/g, '\n');
+  if (existing !== out) { console.error('earthdata.js is stale — run node scripts/build-earthdata.mjs'); process.exit(1); }
+  console.log('earthdata: src/earthdata.js matches Natural Earth builder');
+} else {
+  writeFileSync('src/earthdata.js', out);
+  console.log(`earthdata: land ${landRings.length}/${land.total}, rivers ${riverLines.length}/${rivers.total}, `
+    + `mtns ${mtnRings.length}/${mtns.total}, ${(out.length / 1024).toFixed(0)} KB JS — sanity green`);
+}

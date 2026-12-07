@@ -35,7 +35,7 @@ export class CaptainRuntime {
     const g = this.game;
     const atPort = overrides.atPort ?? !!g.portui?.open;
     const adventure = !!g.adventure?.active;
-    const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const visible = overrides.visible ?? (typeof document === 'undefined' || document.visibilityState !== 'hidden');
     return { ...overrides,
       crew: Math.max(0, Math.round(overrides.crew ?? g.crew ?? 0)),
       berths: Math.max(1, Math.round(overrides.berths ?? g.hullDef?.berths ?? g.crew ?? 1)),

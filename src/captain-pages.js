@@ -3,7 +3,7 @@ import { portsFor, portAccess, servicePlace } from './port-policy.js';
 import { nextHull } from './shipyard.js';
 import { PRIZE_CREW } from './fleet.js';
 const n=value=>Number(value||0).toFixed(1);
-const minutes=s=>Number.isFinite(s)?`${Math.ceil(s/60)} min`:'—';
+const minutes=s=>Number.isFinite(s)?`${Math.floor(s/60)} min`:'—';
 const action=(label,run,disabled=false)=>({label,run,disabled});
 const services={repair:'Ship repairs',provisions:'Provisions',crew:'Recruitment',shipwright:'Shipyard','buy-cargo':'Buy cargo','sell-cargo':'Sell cargo','settle-fish':'Fish market','settle-survey':'Survey office',shore:'Shore leave','sell-prize':'Prize sales',fence:'Prize broker','prize-court':'Prize court','public-market':'Public market','career-board':'Command board'};
 const orders={balanced:'Routine watch',repair:'Repair parties',recover:'Convalescence',action:'Prepare for action',fishing:'Fishing party'};
@@ -24,7 +24,7 @@ export function captainPage(g,tab){
   if(tab==='stores'){
     const atPort=v.service('provisions',false),f=v.forecast();
     return {title:'The victualling book',copy:'Food, fresh water and repair timber share the voyage with you. Fishing helps the table; fresh water still needs a donor or a harbour.',sections:[
-      {title:'Aboard',rows:[['Food portions',`${n(r.stores.food)} / ${n(r.capacity.food)}`],['Water measures',`${n(r.stores.water)} / ${n(r.capacity.water)}`],['Repair stores',`${n(r.stores.repair)} / ${n(r.capacity.repair)}`],['People to feed',`${g.crew+1+g.fleet.size()*PRIZE_CREW}`],['Chest',`${Math.floor(g.gold)} doubloons`]]},
+      {title:'Aboard',rows:[['Food portions',`${n(r.stores.food)} / ${n(r.capacity.food)}`],['Water measures',`${n(r.stores.water)} / ${n(r.capacity.water)}`],['Repair stores',`${n(r.stores.repair)} / ${n(r.capacity.repair)}`],['People to feed',`${c.mouths()}`],['Chest',`${Math.floor(g.gold)} doubloons`]]},
       {title:atPort?`Restock at ${g.port.haven.name}`:'Plan a replenishment',text:atPort?'The chandler loads only what you buy. Repairs to the ship are a separate yard service.':'Enter an admitted harbour to buy stores, or hail an observable friendly ship. Transfers take time alongside.',actions:atPort?['next-leg','return','full'].map(target=>{
         const quote=c.quoteRestock(target,{seconds:f.etaSeconds||600});
         return action(`${target==='full'?'Fill the lockers':target==='return'?'Outward and return reserve':'Next leg and reserve'} · ${Math.ceil(quote.total)} doubloons`,()=>v.restock(target),!quote.canBuy);
