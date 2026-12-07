@@ -45,7 +45,7 @@ export class PortUI {
   // hull: the player's combat.js damage state (rig/hull 0..1);
   // hullId: the rung of the shipwright's ladder they sail;
   // port: the haven/dockyard row (fence rate hangs off its kind).
-  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null) {
+  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null, hullAccess = null) {
     const berths = hullById(hullId).berths;
     const rate = fenceRate(port);
     const sale = sellFleet(fleetSize, crew, berths, rate);
@@ -71,7 +71,7 @@ export class PortUI {
     const next = nextHull(hullId);
     const credit = starterCredit(starter, hullId);
     const price = next ? Math.max(0, next.price - credit) : 0;
-    const access = next ? storyHullAccess(story, next.id, hullId) : null;
+    const access = next ? (hullAccess ? hullAccess(next.id) : storyHullAccess(story, next.id, hullId)) : null;
     this.btnShip.disabled = !next || gold < price || !access.allowed;
     this.btnShip.textContent = !next
       ? `The shipwright \u2014 no finer hull on the ladder than your ${hullById(hullId).name}`

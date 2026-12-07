@@ -27,10 +27,11 @@ about 158 metres of land. The helmsman compounded this by skipping corners withi
 - Hull draft determines 12/16/24/32-metre route clearance. `helm-pilot.js` checks
   waypoint shortcuts and final arrival, uses the existing crew sweeps/tow mechanics
   for confined turns and replans from the ship's actual position after drift.
-- The motion guard samples bow, stern and beam through translation and rotation
-  against terrain elevation, including current and breaker displacement. An
-  overlapping hull can only reduce its ground contact. Manual pole-off remains.
-- Arrival and hard handback furl the sails and hold position. T returns control.
+- The final motion guard checks the rendered hull through translation and rotation
+  against terrain and harbour solids, including traffic, current and breaker
+  displacement. Grounding starts automatic crew recovery along a proved escape.
+- Ordinary chart marks and hard handback still hold position. Named port arrivals
+  continue through the physical berth and castoff flow in [HARBOURS.md](HARBOURS.md).
 
 ## Evidence
 
@@ -48,8 +49,8 @@ It also checks stale-route repair, inland refusal, arrival/handback holds and T
 release. Rendering and unrelated encounters are disabled during accelerated
 sampling; the storm clock is fixed to isolate navigation. Ship physics, gusts,
 currents, pilot control and grounding remain active. Results are written to
-`media/navigation-runtime.json`. `node scripts/live-searoute.mjs <URL>` adds the
-existing live pole-off recovery check after the new complete navigation test.
+`media/navigation-runtime.json`. `npm run live:harbour -- <URL>` adds actual
+berthing, mooring holds, crew recovery and casting off.
 
 These checks establish the tested passages, not global optimality or a guarantee
 that every arbitrarily narrow waterway fits every hull. Unreachable or too narrow

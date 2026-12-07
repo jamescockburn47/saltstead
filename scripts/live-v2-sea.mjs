@@ -1,0 +1,86 @@
+import puppeteer from 'puppeteer';
+import assert from 'node:assert/strict';
+import {writeFileSync,mkdirSync} from 'node:fs';
+mkdirSync('media/v2',{recursive:true});
+const browser=await puppeteer.launch({headless:true,defaultViewport:{width:1440,height:900},args:['--enable-gpu']});
+const errors=[],evidence={};
+try{
+  const page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(process.argv[2]||'http://127.0.0.1:5199',{waitUntil:'networkidle2'});
+  await page.click('#btnguest');await page.waitForSelector('#btnnew',{visible:true});await page.click('#btnnew');await page.click('#btnnavy');await page.click('.home-card');
+  await page.waitForFunction(()=>!!window.saltstead);await page.$eval('#briefingclose',e=>e.click());
+  evidence.home=await page.evaluate(()=>saltstead.career.home);assert.equal(evidence.home,'spithead');
+  await page.evaluate(()=>{const g=saltstead;g.ship.speed=0;g.putIn();});
+  await page.click('#portorders');
+  const accepted=await page.evaluate(()=>{const g=saltstead;return g.v2.operationAction('accept');});
+  assert(!/No safe|Enter/.test(accepted.message),accepted.message);
+  evidence.operation=await page.evaluate(()=>({career:saltstead.career,ships:[...saltstead.merchants.live.values()].filter(e=>e.m.missionForce).map(e=>({id:e.m.id,profile:e.m.profile,length:e.spec.length}))}));
+  assert.equal(evidence.operation.ships.length,2,'actual escort and threat spawned by accepted orders');
+  await page.screenshot({path:'media/v2/08-naval-orders.png'});await page.keyboard.press('Escape');
+  evidence.signalSelectors=await page.evaluate(async()=>{
+    const g=saltstead;g.renderer.setAnimationLoop(null);g.portui.hide();g.careerOps.abandon();g.career=g.careerOps.career;
+    const {latLonToWorld}=await import('/src/earth.js');Object.assign(g.ship,latLonToWorld(20,-40),{yaw:0,speed:0});g.port=null;
+    for(const e of g.merchants.live.values())g.scene.remove(e.group);g.merchants.live.clear();g.signals.cancel();
+    const spawn=(id,type,profile,x)=>{const made=g.merchants.spawn({id,type,profile,x:g.ship.x+x,z:g.ship.z,yaw:0,speed:0});g.merchants.live.get(made).m.speed=0;return made;};
+    const ids={nearRecipient:spawn('selector-patrol','navy','navy-patrol',300),selectedRecipient:spawn('selector-corvette','navy','navy-corvette',450),nearTarget:spawn('selector-cutter','raider','pirate-cutter',600),selectedTarget:spawn('selector-brig','raider','raider-brig',750)};
+    g.v2.observeClock=0;g.v2.update(.05);g.signals.ui.show();return ids;
+  });
+  await page.waitForSelector('.signal-menu:not([hidden])');
+  evidence.signalSelectors.options=await page.evaluate(()=>{
+    const row=[...document.querySelectorAll('.signal-menu__request')].find(e=>e.querySelector('button')?.textContent.includes('assistance'));
+    const [recipient,target]=row.querySelectorAll('select');return {recipients:[...recipient.options].map(o=>o.value),targets:[...target.options].map(o=>o.value),selectedRecipient:recipient.value,selectedTarget:target.value};
+  });
+  assert.equal(evidence.signalSelectors.options.selectedRecipient,evidence.signalSelectors.nearRecipient,'nearest eligible recipient is the default');
+  assert.equal(evidence.signalSelectors.options.selectedTarget,evidence.signalSelectors.nearTarget,'nearest lawful target is the default');
+  await page.evaluate(id=>{const row=[...document.querySelectorAll('.signal-menu__request')].find(e=>e.querySelector('button')?.textContent.includes('assistance'));const select=row.querySelectorAll('select')[0];select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));},evidence.signalSelectors.selectedRecipient);
+  await page.evaluate(id=>{const row=[...document.querySelectorAll('.signal-menu__request')].find(e=>e.querySelector('button')?.textContent.includes('assistance'));const select=row.querySelectorAll('select')[1];select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));},evidence.signalSelectors.selectedTarget);
+  evidence.signalSelectors.selected=await page.evaluate(()=>{const row=[...document.querySelectorAll('.signal-menu__request')].find(e=>e.querySelector('button')?.textContent.includes('assistance'));return [...row.querySelectorAll('select')].map(e=>e.value);});
+  assert.deepEqual(evidence.signalSelectors.selected,[evidence.signalSelectors.selectedRecipient,evidence.signalSelectors.selectedTarget],'DOM selectors retain both nondefault choices');
+  await page.screenshot({path:'media/v2/signal-selector-desktop.png'});
+  await page.evaluate(()=>{const row=[...document.querySelectorAll('.signal-menu__request')].find(e=>e.querySelector('button')?.textContent.includes('assistance'));row.querySelector('button').click();});
+  evidence.signalSelectors.committed=await page.evaluate(()=>saltstead.signals.view());
+  assert.equal(evidence.signalSelectors.committed.recipientId,evidence.signalSelectors.selectedRecipient,'runtime commits selected recipient');
+  assert.equal(evidence.signalSelectors.committed.targetId,evidence.signalSelectors.selectedTarget,'runtime commits selected lawful target');
+  await page.setViewport({width:390,height:844,deviceScaleFactor:1});
+  evidence.signalSelectors.disabled=await page.evaluate(()=>{const g=saltstead;g.signals.cancel();g.v2.observable=g.v2.observable.filter(c=>c.type!=='navy');g.signals.ui.show();const row=[...document.querySelectorAll('.signal-menu__request')].find(e=>e.querySelector('button')?.textContent.includes('assistance'));return {disabled:row.querySelector('button').disabled,reason:row.querySelector('small')?.textContent||'',width:g.signals.ui.el.getBoundingClientRect().width};});
+  assert(evidence.signalSelectors.disabled.disabled,'assistance disables without an eligible recipient');
+  assert.match(evidence.signalSelectors.disabled.reason,/No observable ship can receive/,'disabled assistance explains the missing recipient');
+  assert(evidence.signalSelectors.disabled.width<=362,'signal menu fits a 390px viewport');
+  await page.screenshot({path:'media/v2/signal-disabled-mobile.png'});
+  evidence.signalSelectors.restore=await page.evaluate(()=>{const g=saltstead;g.signals.ui.hide();return {guide:getComputedStyle(document.querySelector('#starter-guide')).visibility,feedback:getComputedStyle(document.querySelector('#feedbackbtn')).visibility};});
+  assert.deepEqual(evidence.signalSelectors.restore,{guide:'visible',feedback:'visible'},'closing signals restores guide and feedback through current CSS state');
+  await page.setViewport({width:1440,height:900,deviceScaleFactor:1});
+  evidence.sea=await page.evaluate(async()=>{
+    const g=saltstead;g.signals.ui.hide();g.signals.cancel();g.renderer.setAnimationLoop(null);g.portui.hide();g.careerOps.abandon();g.career=g.careerOps.career;
+    const {latLonToWorld}=await import('/src/earth.js'),{hullById}=await import('/src/shipyard.js');
+    g.setHull(hullById('brig'));g.crew=10;Object.assign(g.ship,latLonToWorld(20,-40),{yaw:0,speed:0});g.port=null;
+    for(const e of g.merchants.live.values())g.scene.remove(e.group);g.merchants.live.clear();
+    Object.assign(g.captaincy.state.stores,{food:2,water:2,repair:0});
+    const donorId=g.merchants.spawn({id:'v2-test-donor',type:'navy',profile:'navy-storeship',x:g.ship.x+15,z:g.ship.z,yaw:0,speed:0});
+    const donor=g.merchants.live.get(donorId);donor.m.speed=0;
+    g.v2.observeClock=0;g.v2.update(.05);const before={...g.captaincy.state.stores},requested=g.signals.request('provisions',g.v2.signalContext());
+    const instant={...g.captaincy.state.stores};
+    for(let i=0;i<800;i++){g.t+=.05;g.merchants.update(g.t,.05,g.ship.x,g.ship.z,g.wind.from,false,false,g.faction);g.v2.update(.05);}
+    const after={...g.captaincy.state.stores},view=g.signals.view(),donorStores={...donor.m.stocks};
+    const signalSave=g.snapshot();
+    g.signals.cancel();const merchant=g.merchants.live.get(g.merchants.spawn({id:'v2-protected',type:'trader',profile:'coaster',x:g.ship.x+20,z:g.ship.z,yaw:0})).m;
+    const standing=g.career.standing;g.v2.conduct(merchant,true);const revoked=g.career.commission;
+    const receiver=g.signals.request('provisions',g.v2.signalContext());
+    return {requested,before,instant,after,view,donorStores,signalSave:{edition:signalSave.edition,signals:signalSave.signals},standing,revoked,receiver};
+  });
+  writeFileSync('media/v2/sea-evidence.json',JSON.stringify(evidence,null,2));
+  assert(evidence.sea.requested.ok,JSON.stringify(evidence.sea.requested));assert.deepEqual(evidence.sea.instant,evidence.sea.before,'signal sends no instant stores');
+  assert(evidence.sea.after.food>evidence.sea.before.food,'real alongside ship physically transfers provisions');
+  assert(evidence.sea.donorStores.food<24,'donor loses exactly the offered stores');
+  assert.equal(evidence.sea.revoked,'revoked');assert(!evidence.sea.receiver.ok,'revoked commission cannot request preferential aid');
+  evidence.recovery=await page.evaluate(async()=>{
+    const g=saltstead,{latLonToWorld}=await import('/src/earth.js'),{nearestService}=await import('/src/v2-runtime.js');
+    const prior={x:g.ship.x,z:g.ship.z};g.captaincy.state.distress.status='awaiting-assistance';g.gold=100;g.warden=false;
+    const result=g.v2.rescue(),relocated=g.ship.x!==prior.x||g.ship.z!==prior.z;
+    const gold=g.gold,after={...g.captaincy.state.stores},again=g.v2.rescue();
+    Object.assign(g.ship,latLonToWorld(23.13,-82.38),{speed:0});g.port=nearestService(23.13,-82.38);
+    return {result,relocated,gold,after,again,truce:!g.v2.canAttack(null,'fire',false)};
+  });
+  assert(evidence.recovery.relocated,'ordinary player distress passage reaches safe port');assert.equal(evidence.recovery.gold,75);assert(evidence.recovery.truce);
+  assert.deepEqual(errors,[]);writeFileSync('media/v2/sea-evidence.json',JSON.stringify(evidence,null,2));console.log('V2 naval operation, finite delayed supply, misconduct, truce and ordinary-player distress recovery passed');
+}finally{await browser.close();if(errors.length)console.error(errors);}

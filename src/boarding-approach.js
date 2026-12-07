@@ -1,11 +1,50 @@
 // Five uninterrupted real simulation seconds alongside. Neither ship is frozen
 // or slowed by this timer; opening the gap, turning away or accelerating wins.
 import { dxWrap } from './earth.js';
-import { SCHOONER, CORVETTE, FRIGATE } from './shipphysics.js';
+import { SCHOONER, CORVETTE, FRIGATE, SPECS } from './shipphysics.js';
+import { hullForTraffic } from './traffic-profile.js';
+import { shipCapsule } from './collide.js';
 
 export const GRAPPLE_SECONDS = 5;
-export function targetHull(type) {
+export function boardingStrength(report, headcount = 0) {
+  const crew = Math.max(0, Math.floor(Number(headcount) || 0));
+  const effective = Math.max(0, Number(report?.crew?.effectiveCrew) || 0);
+  const allocation = report?.allocations || {};
+  const away = ['resting', 'fishing', 'repair']
+    .reduce((sum, kind) => sum + Math.max(0, Number(allocation[kind]) || 0), 0);
+  return Math.floor(Math.max(0, Math.min(crew, effective - away)));
+}
+export function settleBoardingCasualties(game, battle = {}) {
+  const headcount = Math.max(0, Math.floor(Number(game?.crew) || 0));
+  const losses = Math.min(headcount, Math.max(0, Math.floor(Number(battle.losses) || 0)));
+  game.crew = headcount - losses;
+  const wounds = Math.max(0, Number(battle.wounded) || 0);
+  const woundResult = wounds > 0 ? game.captaincy?.takeWounds?.(wounds) : null;
+  return { losses, wounds: woundResult?.wounded ?? 0, headcount: game.crew };
+}
+export function targetHull(target) {
+  if (target && typeof target === 'object') {
+    if (target.hullSpec) return target.hullSpec;
+    if (target.profile) return hullForTraffic(target);
+    target = target.type;
+  }
+  const type = target;
   return type === 'indiaman' ? FRIGATE : ['navy', 'raider'].includes(type) ? CORVETTE : SCHOONER;
+}
+
+function targetSpec(target) {
+  if (target?.hullSpec) return target.hullSpec;
+  if (Number.isFinite(target?.length) && Number.isFinite(target?.beam)) return target;
+  if (Number.isFinite(target?.beam)) {
+    const known = Object.values(SPECS).find((spec) => Math.abs(spec.beam - target.beam) < 1e-8);
+    if (known) return known;
+  }
+  return SCHOONER;
+}
+
+function capsuleEnvelope(spec) {
+  const c = shipCapsule(0, 0, 0, spec);
+  return { radius: c.r, length: Math.hypot(c.bx - c.ax, c.bz - c.az) + 2 * c.r };
 }
 
 export function alongside(a, b, hullA, hullB) {
@@ -13,12 +52,13 @@ export function alongside(a, b, hullA, hullB) {
   const dx = dxWrap(a.x, b.x), dz = b.z - a.z;
   const side = dx * Math.cos(a.yaw) - dz * Math.sin(a.yaw);
   const fore = dx * Math.sin(a.yaw) + dz * Math.cos(a.yaw);
-  const rails = (hullA.beam + hullB.beam) * .5;
-  const overlap = (hullA.length + hullB.length) * .5 - Math.abs(fore);
+  const envelopeA = capsuleEnvelope(hullA), envelopeB = capsuleEnvelope(hullB);
+  const rails = envelopeA.radius + envelopeB.radius;
+  const overlap = (envelopeA.length + envelopeB.length) * .5 - Math.abs(fore);
   const relative = Math.hypot(a.speed * Math.sin(a.yaw) - b.speed * Math.sin(b.yaw),
     a.speed * Math.cos(a.yaw) - b.speed * Math.cos(b.yaw));
   return Math.abs(side) >= rails - .5 && Math.abs(side) <= rails + 10
-    && overlap >= Math.min(hullA.length, hullB.length) * .4
+    && overlap >= Math.min(envelopeA.length, envelopeB.length) * .4
     && Math.abs(Math.cos(a.yaw - b.yaw)) > .92 && relative <= 1.8;
 }
 
@@ -41,7 +81,9 @@ export function boardingStation(m, target) {
   const dx = dxWrap(target.x, m.x), dz = m.z - target.z;
   const side = m.boardSide || Math.sign(dx * Math.cos(target.yaw) - dz * Math.sin(target.yaw)) || 1;
   m.boardSide = side;
-  const offset = side * ((target.beam + targetHull(m.type).beam) / 2 + 3);
+  const targetEnvelope = capsuleEnvelope(targetSpec(target));
+  const hunterEnvelope = capsuleEnvelope(targetHull(m));
+  const offset = side * (targetEnvelope.radius + hunterEnvelope.radius + 3);
   const ex = dxWrap(m.x, target.x + Math.cos(target.yaw) * offset);
   const ez = target.z - Math.sin(target.yaw) * offset - m.z;
   const distance = Math.hypot(ex, ez);

@@ -10,12 +10,19 @@
 // combat.js damage states a broadside uses — a ram is just a very rude
 // broadside). Glancing, slow contact is fenders-and-curses: shove, no harm.
 
+import { hullDimensions } from './shipframe.js';
+
 // the capsule for a hull at (x, z) with heading yaw: segment half-length
 // runs bow-to-stern inside the hull, radius wraps the beam with a small
 // rub-rail allowance
 export function shipCapsule(x, z, yaw, spec) {
-  const r = spec.beam * 0.5 * 1.05;
-  const half = Math.max(0.1, spec.length * 0.5 - r * 0.6);
+  const drawn = hullDimensions(spec), drawnHalfWidth = drawn.width / 2;
+  const r = drawnHalfWidth * 1.05;
+  // The stern is the limiting station: buildHull retains 82% of full beam
+  // at z=-length/2. Set the axis end so that corner lies on the capsule.
+  const sternHalfWidth = drawnHalfWidth * 0.82;
+  const endInset = Math.sqrt(Math.max(0, r * r - sternHalfWidth * sternHalfWidth));
+  const half = Math.max(0.1, drawn.length / 2 - endInset);
   const dx = Math.sin(yaw) * half, dz = Math.cos(yaw) * half;
   return { ax: x - dx, az: z - dz, bx: x + dx, bz: z + dz, r };
 }

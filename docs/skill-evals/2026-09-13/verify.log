@@ -1,0 +1,168 @@
+
+> saltstead@0.0.72 verify
+> node scripts/verify-waves.mjs && node scripts/verify-oceannoise.mjs && node scripts/verify-glitter.mjs && node scripts/verify-wake.mjs && node scripts/verify-cinecam.mjs && node scripts/verify-sailing.mjs && node scripts/verify-shipframe.mjs && node scripts/verify-ship.mjs && node scripts/verify-seamotion.mjs && node scripts/verify-crest.mjs && node scripts/verify-foam.mjs && node scripts/verify-wood.mjs && node scripts/verify-legends.mjs && node scripts/verify-earth.mjs && node scripts/verify-chart.mjs && node scripts/verify-terraingen.mjs && node scripts/verify-shoredecor.mjs && node scripts/verify-sky.mjs && node scripts/verify-light.mjs && node scripts/verify-login.mjs && node scripts/verify-plunder.mjs && node scripts/verify-treasure.mjs && node scripts/verify-merchants.mjs && node scripts/verify-weather.mjs && node scripts/verify-wildlife.mjs && node scripts/verify-whales.mjs && node scripts/verify-fleet.mjs && node scripts/verify-shiplog.mjs && node scripts/verify-navigation.mjs && node scripts/verify-port.mjs && node scripts/verify-combat.mjs && node scripts/verify-legendfx.mjs && node scripts/verify-monsters.mjs && node scripts/verify-feedback.mjs && node scripts/verify-telemetry.mjs && node scripts/verify-shipyard.mjs && node scripts/verify-ports.mjs && node scripts/verify-harbour.mjs && node scripts/verify-crewchat.mjs && node scripts/verify-oars.mjs && node scripts/verify-showreel.mjs && node scripts/verify-collide.mjs && node scripts/verify-anchor.mjs && node scripts/verify-faction.mjs && node scripts/verify-livery.mjs && node scripts/verify-gfxprobe.mjs && node scripts/verify-helmsman.mjs && node scripts/verify-wind.mjs && node scripts/verify-currents.mjs && node scripts/verify-searoute.mjs && node scripts/verify-lanes.mjs && node scripts/verify-helmwatch.mjs && node scripts/verify-storms.mjs && node scripts/verify-survivors.mjs && node scripts/verify-watchbill.mjs && node scripts/verify-yarns.mjs && node scripts/verify-chase.mjs && node scripts/verify-fishing.mjs && node scripts/verify-gundrill.mjs && node scripts/verify-carpenter.mjs && node scripts/verify-reckoning.mjs && node scripts/verify-survey.mjs && node scripts/verify-flotsam.mjs && node scripts/verify-shanties.mjs && node scripts/verify-pwa.mjs && node scripts/verify-adventure.mjs && node scripts/verify-titlemotion.mjs && node scripts/verify-port-voyage.mjs && node scripts/verify-boarding-tactics.mjs && node scripts/verify-helm-pilot.mjs && node scripts/verify-navigation-routing.mjs && node scripts/verify-story.mjs && node scripts/verify-whale-challenge.mjs && node scripts/verify-legend-sites.mjs && node scripts/verify-legend-actions.mjs && node scripts/verify-boarding-approach.mjs && node scripts/verify-starts.mjs && node scripts/verify-regional-ports.mjs && node scripts/verify-town-architecture.mjs && node scripts/verify-feedback-ui.mjs && node scripts/verify-save-slots.mjs && node scripts/verify-captain-profile.mjs && node scripts/verify-starter.mjs && node scripts/verify-starter-route.mjs && node scripts/verify-crew-controls.mjs && node scripts/verify-boarding-camera.mjs && node scripts/verify-boarding-navigation.mjs && node scripts/verify-boarding-decisions.mjs && npm run verify:v2
+
+verify-waves: OK — CPU/GPU parity holds at 120 km and under a turned sea; 28 components (10 swell + 18 wind-sea) + 2 shore; Hs 1.93 m AT BAND GAIN 1 over 124 m rollers (the sea a working breeze actually builds is 2.88 m); an origin snap is a non-event and no stripe orientation owns the sea
+verify-oceannoise: OK — the water's fbm keeps both dimensions at 9 places on earth x 10 scales x 2 session lengths; worst single-axis share 0.029 (ceiling 0.25), fewest distinct values 4024, worst float32-vs-float64 variance ratio 1.021x
+  GLSL/JS parity: 64000 comparisons over 4000 sampled geometries, worst relative difference 1.72e-16 (ceiling 1e-12)
+  Cox & Munk reproduced to 0.00% across the wind range
+  corridor half-width at 300 m: 1.27 deg in light airs -> 3.76 deg in a gale, monotone over 47 wind steps
+  road brightness: working sea 1.332, gale 0.562, calm asks 4.93 and is clamped to 3.2
+  road at 26-42 m under a 6 deg sun, on waves.js's own water: 6.65 glints/m2 standing 10.3x over the water between them, against 0.00 at 0.00x for the smooth lobe it replaces
+  glint hardness down the road: 10 m 7.44x, 20 m 7.44x, 40 m 7.44x, 80 m 7.44x, 160 m 4.01x, 320 m 2.83x, 640 m 2.36x
+  one drawn glint at 33 m: 19 cm of water, 6.9 px across
+  one drawn glint at 280 m: 298 cm of water, 12.8 px across
+  lace at   3 m:  cell 99.9 px at 35% contrast   (it was 210.2 px at 83%)
+  lace at   6 m:  cell 49.9 px at 35% contrast   (it was 105.1 px at 83%)
+  lace at  12 m:  cell 32.3 px at 55% contrast   (it was 52.6 px at 83%)
+  lace at  30 m:  cell 21.0 px at 83% contrast   (it was 21.0 px at 83%)
+  lace at  90 m:  cell 7.0 px at 83% contrast   (it was 7.0 px at 83%)
+  foam radiance sweep: worst step +0.0157 now, -0.0223 un-levelled
+verify-glitter: OK — GLSL/JS parity exact over 64000 comparisons (and nine plausible mutations of the emitted arithmetic all caught); the water is lit from the REAL source (0 deg over a full lunar month, against 29.6 deg for the retired reconstruction); the roughness sits on Cox & Munk's line by construction (sigma 0.164 at 10 m/s) and widens monotonically with the sea; the corridor runs 30 m to 5000 m down the bearing and is 102x down 6 deg off it; brightness bounded both ways; the churn answers the sun; and APPEARANCE is gated as well as presence, ON THE WATER rather than on a noise field — a real stretch of road over waves.js's own surface carries 6.65 separated glints per square metre standing 10.3x over the water between them, where the smooth lobe it replaces has no maximum anywhere that stands twice its own median; the glints are CONTRAST (E[glint] = 1 by construction; the strip integrates to 1.23x what the smooth lobe put there); they soften with the pixel footprint and nothing else; and a raft is dense at its head and shredded at its tail
+verify-wake: OK — template/CPU parity holds, 4 slots, Kelvin V + churn road behave
+verify-cinecam: OK — framing safe, standoff held, cooldown honest, deterministic
+verify-sailing: OK — irons/beam/run curve sane, trim skill pays >=1.7x
+verify-shipframe: OK — frame round-trips, deck clamp holds, helm reachable, guns + crew on deck
+verify-ship: OK — converges, stalls in irons, rudder answers, buoyancy bounded, poles off the sand
+verify-seamotion: OK — the hull rides smoothly at the origin and at 120 km, through a gale getting up, along a coast, across a strait, under a snapping ocean origin and through a 180-degree wind reversal; worst seen: heave 6.37 m/s, 21.9 m/s^2, pitch 1.04, roll 1.05 rad/s, step 0.130, max/median 13.2, max/p95 3.00
+  wave-block GLSL/JS parity: 20250 comparisons, worst absolute 1.78e-12 m (ceiling 1e-11 + 1e-12 relative)
+  break-block GLSL/JS parity: 56000 comparisons, worst relative 0.00e+0 (ceiling 1e-12)
+  a river            bands 0.02/0.02  sd 0.009 m  skew 0.0111 (2nd order says 0.0004)  top1%/bottom1% 1.008  |K|crest/|K|trough 1.006
+  the doldrums       bands 0.42/0.75  sd 0.226 m  skew 0.0164 (2nd order says 0.0107)  top1%/bottom1% 1.013  |K|crest/|K|trough 1.058
+  the trades         bands 1.39/1.00  sd 0.657 m  skew 0.0485 (2nd order says 0.0360)  top1%/bottom1% 1.036  |K|crest/|K|trough 1.080
+  a working breeze   bands 1.54/1.05  sd 0.725 m  skew 0.0528 (2nd order says 0.0400)  top1%/bottom1% 1.039  |K|crest/|K|trough 1.077
+  the forties        bands 1.83/1.16  sd 0.858 m  skew 0.0609 (2nd order says 0.0478)  top1%/bottom1% 1.046  |K|crest/|K|trough 1.082
+  the fifties        bands 2.17/1.32  sd 1.019 m  skew 0.0701 (2nd order says 0.0569)  top1%/bottom1% 1.054  |K|crest/|K|trough 1.088
+  a storm            bands 2.40/2.00  sd 1.148 m  skew 0.0717 (2nd order says 0.0602)  top1%/bottom1% 1.055  |K|crest/|K|trough 1.092
+  a river            break field mean 0.000%   drawn white area 0.00%   downwind/upwind foam 0.00
+  the doldrums       break field mean 0.067%   drawn white area 0.09%   downwind/upwind foam 2.24
+  the trades         break field mean 0.725%   drawn white area 1.35%   downwind/upwind foam 1.99
+  a working breeze   break field mean 0.973%   drawn white area 1.89%   downwind/upwind foam 1.84
+  the forties        break field mean 1.669%   drawn white area 3.22%   downwind/upwind foam 1.68
+  the fifties        break field mean 3.022%   drawn white area 5.82%   downwind/upwind foam 1.50
+  a storm            break field mean 9.642%   drawn white area 16.67%   downwind/upwind foam 1.44
+  break-field correlation  along the wind 0.419 -0.008 -0.065   across it 0.665 0.501 0.329  (lags 4/8/12 m)
+  shore break by range   60 m off 0.0961   200 m 0.0000   900 m 0.0263
+  surf drawn white area   60 m off 18.3%   200 m 0.0%   900 m 6.0%
+  Phase D visual roll over 7 hulls x 90 s of storm: worst 4.5 deg at 0.096 rad/s
+verify-crest: OK — the Stokes second harmonic sharpens the crests and flattens the troughs at 56% of the dimple line with one crest per period proved through the emitted arithmetic; both emitted blocks transliterate and hold bit-for-bit against their twins (eleven mutations all caught); whitecap coverage runs from a river's zero to a storm's streaked white, monotone and on Monahan's ladder; the foam leads each crest down its DOWNWIND face, lies in LINES across the wind, and stands down entirely in a strait; and a breaker costs way and heading and nothing else.
+verify-foam: OK — flecks deterministic/world-anchored, wake caps, recycles, fades
+verify-wood: OK — deterministic planks, dark seams, live tone spread, seeds decorrelate
+verify-legends: OK — 24 legends, all rows well-formed, founding pair present
+verify-earth: OK — 1415 rings/58660 pts, ground-truth tour green, gait ramps 1x->10x
+verify-chart: OK — continents in place, local coast true, ship centred, north up
+verify-terraingen: OK — deterministic chunks, analytic normals, fine shoreline grid stitched crack-free, deep-water skip, palette sane
+verify-shoredecor: OK — deterministic shore fringe, latitude-true species, hamlets on the waterline, caps hold
+verify-sky: OK — solar curves sane, moon cycles, star frame navigable, heavens deterministic
+verify-light: OK — exposure eases 1.15->1.32, blade tracks sun, moonglade by phase, dark at new moon
+verify-login: OK — pid persists, auth round-trips, invited pid = a+acct, saves forward-refuse
+verify-plunder: OK — boarding window sane, rolls deterministic/bounded, chest > prize
+verify-treasure: OK — X on real land near shore, deterministic, scattered, reachable
+verify-merchants: OK — lanes deterministic, four types sound, navy hunts, derelicts drift the triangle, and no hull sails on land
+verify-weather: OK — 4.5 m/s light-breeze floor that does NOT swallow the latitude field, 1.9x harbour-to-blue-water fill-in by 1.5 km, the 10 m/s reference swell held at 1.54 with the ceiling reserved for a gale, sky dressing sane, sea state linear + clamped, and both wind and sea say where on earth you are
+verify-wildlife: OK — species read the waters, porpoise arc sane, circles tangent, birds soar and beat in bouts, the flock gathers inshore, and the birds fly a WORLD course that CHASES the ship instead of being bolted to her
+verify-whales: OK — world-anchored pods on their own courses, sized against the ladder, flukes clear of the water, a real absence in the deep, and she DISSOLVES into the sea as she goes down instead of lying on it as a slab
+verify-fleet: OK — capture caps hold, line astern true, follow converges and keeps a hard pace
+verify-shiplog: OK — watches on the bells, positions in minutes, book capped, saves vetted
+verify-navigation: OK — Polaris altitude = latitude, chart matches the heavens, weather gates the sight
+verify-port: OK — havens found, anchorage gated, ledger adds up, loop profitable
+verify-combat: OK — broadsides bear off the beam, damage states legible, boarding covered by verify-adventure
+verify-legendfx: OK — zones at real geography, triangle lies bounded, whirlpool/dead-air/dives/Dutchman sound
+verify-monsters: OK — kraken warns/grips/tires, crew+guns free her, dragon stoops on her clock, three wounds to the crag
+verify-feedback OK
+verify-telemetry OK
+verify-shipyard: OK — the ladder climbs honestly, every hull briefs its captain, the yard's ledger adds up
+verify-ports: OK — every yard on a real coast, every basin served, the two-tier fence holds
+verify-harbour: OK — 33 waterfronts stand at the waterline, jetties wet, warehouses dry, all deterministic
+verify-crewchat: OK — retrieval true, no fact-dumping, card trusted, personas deterministic, numbers drift-guarded
+verify-oars: OK — sweeps for the beaching hulls, the longboat for the deep, posts on the rails, stroke bounded and staggered
+verify-showreel: OK — fixed-altitude orbit holds its anchor, 8 beats all over open water with legal skies
+verify-collide: OK — capsules hug the hulls, normals honest, only hard closing wounds
+verify-anchor: OK — the cable knows its depth, snubs her way, swings her head to wind
+verify-faction: OK — pirate edge individual, navy edge institutional, attitudes and boarding law sound
+verify-livery: OK — two hulls, two canvases, two honest flags
+verify-gfxprobe: OK — player wins, software GL floors, WebGPU signals, watchdog only eases down
+verify-helmsman: OK — beats at the VMG-optimal angle, follows a route, respects the no-go, and arrives
+verify-wind: OK — trades, westerlies through the whole 43-58 belt, calm horse latitudes and doldrums, REAL m/s magnitudes (max 15.0 m/s), hemisphere-mirrored, continuous in gradient, deterministic
+verify-currents: OK — ribbons run their axis, gyres flow both ways, taper off-axis, still beyond, deterministic
+verify-searoute: OK — no leg crosses land, Florida rounded, Gibraltar threaded, open water direct, seam crossed short, deterministic
+verify-lanes: OK — marks afloat, deep water + reaches preferred, the eastward passage rides north-about, short hops sail direct
+verify-helmwatch: OK — hazards hard, contacts soft, open water clear, hazards outrank contacts, pure
+verify-storms: OK — cyclones spin true, calm eye + gale eyewall, danger disc, the band pays, the reef rule holds, deterministic
+verify-survivors: OK — deterministic souls, they swim for a sail, the tropics take them faster
+verify-watchbill: OK — bells deterministic, quiet floor holds, gates gate, no repeats, honest arithmetic
+verify-yarns: OK — morale bounded and homing, teeth mild, yarns true, both calls valid, festering worst
+verify-chase: OK — heat warms and cools true, the roll ramps and never fires cold, berth astern, bargain honest
+verify-fishing: OK — real grounds, bounded purses, deterministic clocks, honest windows
+verify-gundrill: OK — diminishing to the cap, proportional cut, bounded, human-paced
+verify-carpenter: OK — weather-gated wear, capped seams inside the hold, floored weeping, deterministic
+verify-reckoning: OK — honest casts, heading-and-speed arithmetic, the set is the error, the fix closes the book
+verify-survey: OK — clean cells, deduped ink, capped book, honest rate, vetted load
+verify-flotsam: OK — deterministic wreckage, honest densities, bottles and rafts keep their laws
+verify-shanties: OK — 28 tunes, two honest repertoires, the musical mind deterministic and pure
+verify-pwa OK
+verify-adventure: aimed combat, death, cover, towns, trade, checkpoints and encounter guards OK
+verify-titlemotion: eight-hour formation holds within 50.5m; old drift rejected
+verify-port-voyage: sea-only rewards, freight, finite medicine, recovery and articulated geometry OK
+verify-boarding-tactics: {
+  steady: { hits: 213, misfires: 6 },
+  hip: { hits: 61, misfires: 6 },
+  small: { defeated: 24, survivors: 3 },
+  large: { defeated: 40, survivors: 58 },
+  veteran: { defeated: 40, survivors: 64 },
+  skilledSmall: { defeated: 40, survivors: 32 }
+}
+verify-helm-pilot: OK — safe corners, complete passages, sweeps, swept hull collision
+verify-navigation-routing: OK — exact edges, refused land, all 20 town passages, deep hulls, safe egress
+Story verified: all 20 sites / four havens, action proofs, branches, idempotent rewards, legacy saves, relic caps, real passage and counterexamples.
+White Whale verified: five-second fixed warning, dodgeable charge, swept hull hit, no repeated damage, cancellation and recovery.
+Legend sites: all twenty reachable; shared mechanic/render anchors; ghost whole-orbit clearance; bounded modules.
+Legend actions verified: station/cancellation, site-bound dives and saved depletion, expedition once, healthy fountain, full-crew Selkie, whale dodge/hit, correct hoard identity, journal battle gate.
+boarding approach: five-second contact, evasion, player/NPC/ghost integration and 24 real pursuits passed
+PASS: eight safe faction homes and the two-step opening are V2-gated
+Regional ports: 32 harbours, 20 distinct walkable districts, ten goods, saved cargo, profitable sea trade and 15 safe eastern commission passages.
+Town architecture: 20 finite district meshes, distinct geometry and source limits pass.
+Feedback UI: capture priority, typing, button hotkeys, focus, held controls, pause wiring and release manifest consistency passed.
+PASS: bounded account save keys, secret independence, legacy names and checkpoint identity
+Captain profile: safe bounded names, saved identity, checkpoint names and independent tab logins passed.
+PASS: first command migration, sailing, single-use rewards, credit and checkpoint recovery
+  port-royal pirate departure: 500m offshore, 1/1 waypoints
+  port-royal port approach: 500m offshore, 1/1 waypoints
+  nassau pirate departure: 500m offshore, 1/1 waypoints
+  nassau port approach: 500m offshore, 1/1 waypoints
+  tortuga pirate departure: 500m offshore, 1/1 waypoints
+  tortuga port approach: refused active legend water; use safe departure
+  sainte-marie pirate departure: 500m offshore, 1/1 waypoints
+  sainte-marie port approach: 400m offshore, 1/1 waypoints
+  spithead navy departure: 500m offshore, 1/1 waypoints
+  spithead port approach: 500m offshore, 1/1 waypoints
+  boston navy departure: 500m offshore, 1/1 waypoints
+  boston port approach: 500m offshore, 1/1 waypoints
+  bombay navy departure: 500m offshore, 1/1 waypoints
+  bombay port approach: 500m offshore, 1/1 waypoints
+  sydney navy departure: 500m offshore, 1/1 waypoints
+  sydney port approach: 500m offshore, 1/1 waypoints
+  default pirate departure: 500m offshore, 1/1 waypoints
+  port-royal port approach: 500m offshore, 1/1 waypoints
+  default navy departure: 500m offshore, 1/1 waypoints
+  spithead port approach: 500m offshore, 1/1 waypoints
+PASS: 19 short outward/return trials, 1 unsafe approaches explicitly refused; exact coast clearance
+Crew dress and combat prompts: faction mappings, real geometry/materials, all weapon states, source limits pass.
+verify-boarding-camera: smooth lens, weapon, sway, prompt input, shortest rotation and pointer spike rejection passed
+Boarding navigation: 140 bidirectional obstacle/ship routes, every hull pairing, legal spawns, cannon/mast coverage and no tunnelling pass.
+Boarding decisions: blade standoff, gun pressure, telegraphed melee, real cover flanking, friendly-fire obstruction and legal full battles pass.
+
+> saltstead@0.0.72 verify:v2
+> node scripts/verify-captaincy.mjs && node scripts/verify-captain-interior.mjs && node scripts/verify-v2-saves.mjs && node scripts/verify-career.mjs && node scripts/verify-career-runtime.mjs && node scripts/verify-port-policy.mjs && node scripts/verify-traffic-profile.mjs && node scripts/verify-signals.mjs && node scripts/verify-sea-engagements.mjs && node scripts/verify-v2-structure.mjs && node scripts/verify-voyage-preparation.mjs
+
+Captaincy verified: fixed-time stores, exclusive labour, bounded weakness, recovery, atomic conservation and evidence-led research.
+Captain interior verified: seven hulls, open cabin door, reachable stations and finite working furniture.
+V2 saves verified: captain ledgers, finite transfers, provenance, research and operation context round-trip and roll back atomically.
+PASS: two five-operation careers require committed outcomes and retain misconduct
+PASS: career operations spawn once, expose intent, reject outsiders and persist proof
+PASS: all 33 ports, service admission, recovery and neutral truce share one policy
+Traffic profiles: deterministic varied hulls, visible combat dimensions, real condition, finite donors and persistent small prey pass.
+Signals: observed recipients, period methods, no fog/land knowledge, lawful pursuit, finite physical transfer and persistence pass.
+Sea engagements: mission targeting, merchant protection, bounded reload, truce, visuals and real escort loss pass.
+V2 structure: cohesive modules under 300 logical lines; actual frame, rooms and purchase hooks present.
+Voyage preparation: recruit/endurance/affordable purchase; moving safe intercept, stop/lost sight; hull camera distance bounds passed (rendering assessed separately).

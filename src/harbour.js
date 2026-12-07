@@ -10,9 +10,10 @@ import { elevation, latLonToWorld, worldToLatLon } from './earth.js';
 import { unit2 } from './noise.js';
 import { LEGENDS } from './legends.js';
 import { PORTS } from './ports.js';
+import { SPITHEAD } from './port-policy.js';
 
 // everywhere a captain can put in: the four havens and the honest dockyards
-export const HARBOURED = LEGENDS.filter((l) => l.kind === 'haven').concat(PORTS);
+export const HARBOURED = LEGENDS.filter((l) => l.kind === 'haven').concat(PORTS,SPITHEAD);
 
 const SCAN_R = 1400;      // hunt this far from the anchorage for a shore
 const STEP = 24;          // coarse march step along each bearing

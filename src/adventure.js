@@ -10,8 +10,11 @@ import { useDressing } from './port-voyage.js';
 import { TOWNS } from './town.js';
 import { focusStep, aimSway, crewRank, victoryExperience } from './boarding-skill.js';
 import { moveBoarder } from './boarding-ground.js';
+import { boardingStrength, settleBoardingCasualties } from './boarding-approach.js';
 import { updateBoardingView } from './boarding-view.js';
 import { firstPersonHands } from './boarding-weapons.js';
+import { crewFaction } from './crew-dress.js';
+import { cameraState, pointerLook, stepCamera, displayedAngles } from './boarding-camera.js';
 import './adventure.css';
 
 export class Adventure {
@@ -50,18 +53,18 @@ export class Adventure {
       if (!this.active) return;
       e.stopImmediatePropagation(); e.preventDefault();
       if (!this.ui.panel.hidden) return;
-      if (e.button === 2) { this.drag = true; this.aiming = true; }
+      if (e.button === 2) { this.drag = true; this.aiming = true; this.pointer = { x: e.clientX, y: e.clientY }; }
       if (e.button === 0) this.fire();
     }, true);
-    addEventListener('mouseup', e => { if (e.button === 2) { this.drag = false; this.aiming = false; } });
+    addEventListener('mouseup', e => { if (e.button === 2) { this.drag = false; this.aiming = false; this.pointer = null; } });
     addEventListener('mousemove', e => {
       if (!this.active || !this.drag || !this.ui.panel.hidden) return;
-      const sensitivity = this.aiming ? .0012 : .0024;
-      this.yaw -= e.movementX * sensitivity;
-      this.pitch = Math.max(-1.1, Math.min(1.1, this.pitch - e.movementY * sensitivity));
+      const previous = this.pointer; this.pointer = { x: e.clientX, y: e.clientY };
+      if (previous) Object.assign(this, pointerLook(this.yaw, this.pitch,
+        e.clientX - previous.x, e.clientY - previous.y, this.aiming));
     });
     addEventListener('blur', () => {
-      this.keys.clear(); this.drag = false;
+      this.keys.clear(); this.drag = false; this.aiming = false; this.pointer = null;
       if (this.active && this.ui.panel.hidden && this.battle?.status === 'fighting')
         this.ui.show('Paused', 'Window lost focus.', [{ label: 'Resume', run: () => this.ui.close() }]);
     });
@@ -71,9 +74,11 @@ export class Adventure {
     this.game.boardAttempt = null; this.game.enemyGrapple = null;
     this.kit = kit; this.active = true; this.yaw = 0; this.pitch = 0;
     this.aiming = false; this.drag = false; this.sway = { yaw: 0, pitch: 0 };
+    this.cameraMotion = null; this.pointer = null;
     this.oldShadows = this.game.renderer.shadowMap.enabled; this.game.renderer.shadowMap.enabled = true;
     this.game.keys.clear(); this.keys.clear(); this.game.dragging = false;
     this.game.portui.hide();
+    document.getElementById('briefing').style.display = 'none';
     if (this.game.maps.worldOpen) this.game.maps.toggleWorld();
     if (this.game.logui.open) this.game.logui.toggle(this.game.log);
     if (this.game.starchart.open) this.game.starchart.toggle();
@@ -82,7 +87,7 @@ export class Adventure {
     this.ui = new AdventureUI(this);
     this.models = new Map(); this.fx = new BoardingFX({ scene: kit.actors || kit.scene }); this.fx.update([]);
     this.viewWeapon = new THREE.Group(); this.camera.add(this.viewWeapon); kit.scene.add(this.camera);
-    this.hands = firstPersonHands(kit); this.viewWeapon.add(this.hands.group);
+    this.hands = firstPersonHands(kit, this.game.faction); this.viewWeapon.add(this.hands.group);
     this.held = {};
     for (const id of ['pistol', 'musket', 'sword']) {
       const model = weaponModel(id, kit); model.rotation.y = Math.PI;
@@ -92,20 +97,27 @@ export class Adventure {
   }
   board(prize, defenders, defending = false) {
     if (this.active || !prize) return false;
+    if (!defending && this.game.v2?.canAttack && !this.game.v2.canAttack(prize.m, 'board')) return false;
     this.prize = prize; this.defending = defending;
-    const enemyHull = { trader: 'schooner', indiaman: 'galleon', raider: 'brig', navy: 'corvette' }[prize.m.type] || 'brig';
+    const enemyHull = prize.m.hullKey
+      || { trader: 'schooner', indiaman: 'frigate', raider: 'brig', navy: 'corvette' }[prize.m.type]
+      || 'brig';
     const enemyExperience = { trader: .05, indiaman: .3, raider: .4, navy: .7, ghost: .6 }[prize.m.type] || .25;
-    this.battle = newBoarding(this.game.lootSeed, this.game.crew, defenders, {
+    const captainReport = this.game.captaincy?.report?.();
+    this.boardingCrew = captainReport ? boardingStrength(captainReport, this.game.crew) : this.game.crew;
+    this.battle = newBoarding(this.game.lootSeed, this.boardingCrew, defenders, {
       ownHull: this.game.hullId, enemyHull, enemyExperience, defending,
       experience: this.game.crewExperience, morale: this.game.morale,
     });
     this.ready = false;
     this.player = this.battle.player; this.layout = null;
+    this.battle.crewFaction = crewFaction(this.game.faction);
+    this.battle.enemyFaction = crewFaction(prize.m.type);
     this.begin(battleScene(this.battle)); this.yaw = Math.PI / 2;
     for (const actor of this.battle.actors) if (actor !== this.player)
-      this.models.set(actor.id, fighterModel(actor, this.kit));
+      this.models.set(actor.id, fighterModel(actor, this.kit, actor.team === 'crew' ? this.battle.crewFaction : this.battle.enemyFaction));
     this.ui.show(defending ? 'Boarders over the rail!' : 'Grapples fast — take their deck',
-      `${this.game.crew} ${crewRank(this.game.crewExperience).toLowerCase()} crew face ${defenders} ${crewRank(enemyExperience).toLowerCase()} opponents. Cross either gangway; C orders your crew to board or hold and cover. Right-drag / Z steadies aim and spends five seconds of slow-motion focus. Release aim to recover. 1 pistol, 2 musket, 3 sword; F fires. Guns can misfire: wait for the pan to clear. Death or reloading returns to ${this.game.checkpointName}.`,
+      `${this.boardingCrew} ${crewRank(this.game.crewExperience).toLowerCase()} crew are fit and released from shipboard work to face ${defenders} ${crewRank(enemyExperience).toLowerCase()} opponents. LEFT CLICK or F fires / swings your sword. Hold RIGHT MOUSE and move to aim; Z toggles slow-motion focus. 1 pistol, 2 musket, 3 sword. Cross either gangway; C orders your crew to board or hold and cover. Guns can misfire: wait for the pan to clear. Death or reloading returns to ${this.game.checkpointName}.`,
       [{ label: 'Fight', run: async () => {
         this.game.checkpointReturn = true;
         await this.game.persist();
@@ -128,7 +140,8 @@ export class Adventure {
   fire() {
     if (!this.battle || !this.ui.panel.hidden) return;
     this.player.aiming = this.aiming;
-    attack(this.battle, this.player, aimDirection(this.yaw + this.sway.yaw, this.pitch + this.sway.pitch));
+    // Input may arrive between frames; fire down the reticle actually on screen.
+    attack(this.battle, this.player, this.camera.getWorldDirection(new THREE.Vector3()));
   }
   orders() { if (this.battle) this.battle.order = this.battle.order === 'advance' ? 'hold' : 'advance'; }
   weapon(id) { if (this.battle) selectWeapon(this.player, id); }
@@ -166,7 +179,7 @@ export class Adventure {
     } else {
       this.ui.show('The deck is yours', `${battle.surrendered ? 'They have struck their colours. ' : ''}${battle.losses} crew lost; ${battle.wounded} wounded recover aboard. Your surviving crew gain experience. Secure the prize and return to your ship.`, [
         { label: 'Secure the prize', run: async () => {
-          g.crew = Math.max(0, g.crew - battle.losses);
+          settleBoardingCasualties(g, battle);
           if (g.crew) g.crewExperience = victoryExperience(g.crewExperience, battle.initialEnemies, g.crew);
           g.checkpointReturn = false;
           this.leave(); this.finished = false;
@@ -199,9 +212,12 @@ export class Adventure {
       }
     }
     this.camera.aspect = innerWidth / innerHeight;
-    this.camera.fov = this.aiming ? 38 : 70; this.camera.updateProjectionMatrix();
     this.sway = this.battle ? aimSway(this.battle, this.aiming, this.player.moving) : { yaw: 0, pitch: 0 };
-    const dir = aimDirection(this.yaw + this.sway.yaw, this.pitch + this.sway.pitch);
+    this.cameraMotion ||= cameraState(this.yaw, this.pitch);
+    stepCamera(this.cameraMotion, { yaw: this.yaw, pitch: this.pitch, aiming: this.aiming,
+      sway: this.sway, cool: this.player.cool, weapon: this.player.weapon }, dt);
+    this.camera.fov = this.cameraMotion.fov; this.camera.updateProjectionMatrix();
+    const view = displayedAngles(this.cameraMotion), dir = aimDirection(view.yaw, view.pitch);
     const eye = this.layout ? 1.65 + this.kit.eyeOffset : 1.5 + this.kit.eyeOffset;
     this.camera.position.set(this.player.x, eye, this.player.z);
     this.camera.lookAt(this.player.x + dir.x, eye + dir.y, this.player.z + dir.z);

@@ -12,16 +12,22 @@ import {
   beginFineWorld, stepFineWorld, finishFineWorld,
 } from './chart.js';
 import { LEGEND_MARKS } from './legend-sites.js';
-import { PORTS } from './ports.js';
+import { SERVICE_PLACES, policyFor, portAccess, servicePlace } from './port-policy.js';
+import { worldToLatLon } from './earth.js';
 
-// every mark a chart carries: the legends, then the world's honest dockyards
-const MARKS = LEGEND_MARKS.concat(PORTS);
+// Service places come from the access policy so Spithead and all three categories agree.
+const MARKS = LEGEND_MARKS.filter(mark => mark.kind !== 'haven').concat(SERVICE_PLACES);
 
 const INK = '#3a2c1c', BLOOD = '#8c2f22';
 const LOCAL_SPAN = 9;      // degrees across the minimap window
 const LOCAL_N = 96;        // chart resolution
 const REBUILD_DEG = LOCAL_SPAN / 10; // recentre after drifting a tenth of the window
 const MAX_ZOOM = 8;        // the world chart zooms to 8x (45 degrees across)
+
+export function mapPortFocus(id, zoom = 1) {
+  const place = servicePlace(id);
+  return place ? { lat: place.lat, lon: place.lon, zoom: Math.max(4, zoom) } : null;
+}
 
 function blit(img) {
   const c = document.createElement('canvas');
@@ -61,18 +67,31 @@ const KEY_ROWS = [
   [INK, 'honest trade'], ['#6a6f72', 'derelicts'],
 ];
 
-function drawLegend(ctx, x, y, kind) {
-  ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineWidth = 1.5;
-  if (kind === 'haven') {                         // anchor dot
-    ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
-  } else if (kind === 'dockyard') {               // open ring: an honest port
-    ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.stroke();
-  } else {                                        // X marks the spot
+function drawLegend(ctx, x, y, mark, access = null) {
+  const tint = access?.home ? '#9a661d' : access?.admitted ? '#315f4a' : access ? '#8c2f22' : INK;
+  ctx.strokeStyle = tint; ctx.fillStyle = tint; ctx.lineWidth = access?.home ? 2.5 : 1.5;
+  if (access) {
+    const category = access.category;
+    ctx.beginPath();
+    if (category === 'pirate') { ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y + 3); ctx.lineTo(x - 4, y + 3); ctx.closePath(); }
+    else if (category === 'naval') ctx.rect(x - 3, y - 3, 6, 6);
+    else ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    access.admitted && category !== 'neutral' ? ctx.fill() : ctx.stroke();
+    if (access.home) { ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.stroke(); }
+  } else {
     ctx.beginPath();
     ctx.moveTo(x - 3, y - 3); ctx.lineTo(x + 3, y + 3);
     ctx.moveTo(x + 3, y - 3); ctx.lineTo(x - 3, y + 3);
     ctx.stroke();
   }
+}
+
+function drawOperation(ctx, x, y, role, scale = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+  ctx.strokeStyle = '#b66b25'; ctx.fillStyle = 'rgba(229,189,102,.2)'; ctx.lineWidth = 2;
+  ctx.fillRect(-4 * scale, -4 * scale, 8 * scale, 8 * scale);
+  ctx.strokeRect(-4 * scale, -4 * scale, 8 * scale, 8 * scale); ctx.restore();
+  if (role) { ctx.fillStyle = '#7c3e18'; ctx.font = 'bold 8px Georgia'; ctx.fillText(role.toUpperCase(), x + 8, y + 3); }
 }
 
 export class MapUI {
@@ -82,6 +101,7 @@ export class MapUI {
     this.worldWrap = document.getElementById('worldmap');
     this.worldCanvas = this.worldWrap.querySelector('canvas');
     this.worldOpen = false;
+    this.faction = 'pirate'; this.career = null;
 
     // the world chart never changes: bake it once
     this.worldImg = globalChartPixels(720, 360);
@@ -191,6 +211,21 @@ export class MapUI {
     const endPtr = (e) => { this._wPtrs.delete(e.pointerId); };
     wc.addEventListener('pointerup', endPtr);
     wc.addEventListener('pointercancel', endPtr);
+  }
+
+  setContext(faction, career = null) {
+    this.faction = faction === 'navy' ? 'navy' : 'pirate'; this.career = career;
+    const op = career?.operation;
+    this.operationContacts = op?.status === 'active'
+      ? op.spawns.filter(ship => !op.resolved.includes(ship.id)) : [];
+    return this;
+  }
+
+  focusPort(id) {
+    const focus = mapPortFocus(id, this.worldZoom); if (!focus) return false;
+    this.worldC = { lat: focus.lat, lon: focus.lon }; this.worldZoom = focus.zoom;
+    if (!this.worldOpen) this.toggleWorld();
+    return true;
   }
 
   // event -> canvas pixel space (the canvas is CSS-scaled)
@@ -319,7 +354,7 @@ export class MapUI {
     for (const L of MARKS) {
       const p = chartXY(L.lat, L.lon, this.localView);
       if (p.x >= 0 && p.x < LOCAL_N && p.y >= 0 && p.y < LOCAL_N)
-        drawLegend(ctx, p.x * k, p.y * k, L.kind);
+        drawLegend(ctx, p.x * k, p.y * k, L, policyFor(L.id) && portAccess(L.id, this.faction, this.career));
     }
     if (this.digSite) {
       const p = chartXY(this.digSite.lat, this.digSite.lon, this.localView);
@@ -331,6 +366,10 @@ export class MapUI {
       const p = chartXY(o.lat, o.lon, this.localView);
       if (p.x >= 0 && p.x < LOCAL_N && p.y >= 0 && p.y < LOCAL_N)
         drawShip(ctx, p.x * k, p.y * k, o.yaw, 0.9, SAIL_TINT[o.type] || INK);
+    }
+    for (const contact of this.operationContacts || []) {
+      const ll = worldToLatLon(contact.x, contact.z), p = chartXY(ll.lat, ll.lon, this.localView);
+      if (p.x >= 0 && p.x < LOCAL_N && p.y >= 0 && p.y < LOCAL_N) drawOperation(ctx, p.x * k, p.y * k, '', .8);
     }
     const s = chartXY(lat, lon, this.localView);
     this.drawCourse(ctx, s, this.localView, LOCAL_N);
@@ -365,13 +404,23 @@ export class MapUI {
     for (const L of MARKS) {
       const p = chartXY(L.lat, L.lon, view);
       if (p.x < -80 || p.x > W + 80 || p.y < -20 || p.y > H + 20) continue;
-      drawLegend(ctx, p.x, p.y, L.kind);
+      const access = policyFor(L.id) && portAccess(L.id, this.faction, this.career);
+      drawLegend(ctx, p.x, p.y, L, access);
       ctx.fillStyle = INK;
       // dockyards mark quietly; the legends get the big ink
       ctx.font = L.kind === 'dockyard' ? '9px Georgia' : '11px Georgia';
       if (L.kind === 'dockyard') ctx.globalAlpha = 0.75;
       ctx.fillText(L.name, p.x + 6, p.y + 3);
+      if (access && this.worldZoom >= 2) {
+        ctx.font = '7px Georgia'; ctx.globalAlpha = .72;
+        ctx.fillText(access.label, p.x + 6, p.y + 12); ctx.globalAlpha = 1;
+      }
       ctx.globalAlpha = 1;
+    }
+    for (const contact of this.operationContacts || []) {
+      const ll = worldToLatLon(contact.x, contact.z), p = chartXY(ll.lat, ll.lon, view);
+      if (p.x >= -40 && p.x <= W + 40 && p.y >= -20 && p.y <= H + 20)
+        drawOperation(ctx, p.x, p.y, contact.role?.replace('-', ' ') || 'orders');
     }
     if (this.digSite) {
       const p = chartXY(this.digSite.lat, this.digSite.lon, view);

@@ -1,0 +1,31 @@
+# Saltstead V2 capture reconnaissance — 13 September 2026
+
+## Recommendation
+
+Make a 54–58 second, 1920×1080, 30 fps montage from a fresh isolated guest context. Use separately staged encounters, say so in the delivery note, and keep every featured input and consequence in real game code. The smallest reliable route is a V2 adaptation of `scripts/capture-trailer.mjs`: composited Puppeteer page screenshots piped to FFmpeg, with the deterministic browser-side staging pattern from `scripts/trailer-scenes.mjs`. This preserves the DOM desk/port UI which the canvas-only showreel recorder omits.
+
+Use the existing 30 fps step exactly: stop the renderer loop, set `g.last = performance.now() - 1000/30`, then call `g.frame()` once per output frame. `Game.frame()` computes `rawDt` from `performance.now()` and clamps `dt` to 0.05 s, so this advances gameplay by 1/30 s. Boarding receives that same `dt`. Do not increment `g.t` separately or call `adventure.frame()` as well: either would double-advance part of the game.
+
+## Proposed cut and truthful staging
+
+1. **Sea and player (5 s).** Reuse `water()`/`orbit()` from `trailer-scenes.mjs`, with the live ship under way, fine quality, local weather-derived waves and player HUD. This establishes the procedural Earth/sea and playable view; staging is location, daylight, hull and camera only.
+
+2. **Captain works while the helmsman sails (10 s).** Reuse the `live-navigation.mjs` damaged-brig fixture: `setHull(hullById('brig'))`, crew 12, rig `.55`, hull `.65`, tired 5, wounded 3; lay a checked route with `g.maps.onCourse(lat, lon)`, begin at the helm, then open `#captain-desk-open` or press `KeyH`. `CaptainDesk.show()` calls `toggleTiller()` when a course is laid, handing it to the helmsman. Show `[data-tab="voyage"]` with destination/estimate, then `[data-tab="crew"]`; click the enabled `.desk-action` beginning `Repair parties` or `Set repair parties to work`. Advance real frames until hull/rig figures in `.desk-page` rise and stores fall. Observable consequence: moving sea behind the papers, footer “The helmsman keeps the course”, route progress, repairs and material consumption.
+
+3. **Harbour logistics and career (9 s).** Stage at the chosen home port with `g.ship.speed=0; g.putIn()`, affordable gold and partly empty stores. Click `#porthire`, then `#portvictual`; retain the changing port status and endurance note. Click `#portorders`, then the enabled `.desk-action` beginning `Accept ·`. The actual paths charge gold, add a hand, load food/water and create operation ships. End on `[data-tab="career"]` showing the active operation and `Chart · …` actions. Navy makes institutional support legible; pirate makes prize-taking continuous with shot 5.
+
+4. **Finite aid at sea (8 s).** Reuse the `live-v2-sea.mjs` pattern: observed eligible donor, low stores, `g.v2.update(.05)`, `g.signals.ui.show()`. In `.signal-menu__request`, choose recipient/target via its two `select` elements and click the button containing `assistance` or request `provisions`. Show that stores do not jump immediately, then the real vessel closes and transfers; read before/after from `g.captaincy.report().stores` and donor `m.stocks`. Avoid the accelerated 800×50 ms loop on camera; place the donor close enough for an ordinary eight-second rendezvous.
+
+5. **Grapple, fight, secure prize (16 s).** Reuse `scripts/lib/prize-play-driver.mjs`: `closeAndGrapple(page)` runs helm, chain shot, collision and five-second grapple mechanics; `fightPrize(page)` uses actual boarding navigation, weapons, cooldowns and damage. For a short take, stage the target already crippled and near the boarding station, then use the real `Fight` and `Secure the prize` buttons. Show approach/contact, a readable deck action and victory/prize consequence. Do not imply the staged damage was earned in this cut.
+
+6. **Setback and recovery, then title (9 s).** Stage exhausted reserves with `captaincy.state.distress.status='awaiting-assistance'`, open `[data-tab="stores"]`, and click `.desk-action` labelled `Accept distress passage`. `g.v2.rescue()` deducts 25% of gold, supplies subsistence stores, moves to the nearest admitted safe berth and clears route/signals. Keep teleport/loading frames outside capture; cut from the accepted action to the admitted port with replenished stores, then a four-second Saltstead/domain end card.
+
+## Reuse, readiness and finalization
+
+Reuse guest/new/faction entry, fixed viewport, Vite-HMR isolation, page-error collection, per-frame FFmpeg backpressure, first/mid/last evidence frames and explicit per-take filenames from `capture-trailer.mjs`; reuse `trailer-scenes.mjs` cleanup/weather/sea/camera helpers and the V2 live-script fixtures above. Use a new timestamped run directory and record Git HEAD plus dirty state.
+
+Before each take, wait with timeouts for `window.saltstead`, required visible selector, settled terrain/geography and the intended domain state. Reset held keys, desk/port/signal/adventure state, camera, merchants, route, particles, weather, quality and persistence overrides. The present trailer code lacks `try/finally` around each encoder and selects no audio; the showreel route finds the newest WebM after a timeout race. A new capture must bind completion to the named FFmpeg process/file, check exit status, probe that exact take, and always close stdin/release keys/restore or discard the isolated context.
+
+## Sound
+
+There are no cannon, impact, sea or UI sound effects. The only game audio is the procedural WebAudio band in `src/shantybox.js`, unlocked by the first pointer/key gesture and scheduled against `AudioContext.currentTime` with a 0.45 s lookahead. It starts after eight game seconds of silence and stands down for hostiles, storms and grounding. Existing screenshot→FFmpeg and canvas `captureStream()` routes are video-only; the latter also excludes DOM UI. Because offline screenshots advance game time independently of the wall-clock AudioContext, attaching live WebAudio would desynchronise it. The reliable minimal master is therefore explicitly silent. Sound requires a separate proved real-time page/system-audio route, or a narrow `MediaStreamAudioDestination` connection and real-time recorder; test 3–5 seconds first and verify audible content, sync and final chunks, not merely an audio stream.

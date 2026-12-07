@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { alongside, targetHull, stepGrapple, grappleSide, boardingStation } from '../src/boarding-approach.js';
+import { alongside, targetHull, stepGrapple, grappleSide, boardingStation, boardingStrength, settleBoardingCasualties } from '../src/boarding-approach.js';
 import { updateGrapples } from '../src/boarding-watch.js';
 import { stepMerchant } from '../src/merchants.js';
-import { SLOOP, GALLEON, SCHOONER, CORVETTE, FRIGATE } from '../src/shipphysics.js';
+import { SLOOP, CUTTER, BRIG, GALLEON, SCHOONER, CORVETTE, FRIGATE } from '../src/shipphysics.js';
 import { latLonToWorld, WORLD_W, wrapX } from '../src/earth.js';
 import { collideShips, ramSeverity } from '../src/collide.js';
 
@@ -15,13 +15,27 @@ for (const change of [{x: 0}, {x: 30}, {z: 30}, {yaw: .5}, {speed: 3}, {yaw: Mat
 }
 assert.ok(contact({...own, speed: 0}, {...enemy, yaw: Math.PI, speed: 0}), 'stationary opposite headings can board');
 assert.equal(contact({...own, speed: 2}, {...enemy, yaw: Math.PI, speed: 2}), false, 'opposite moving hulls do not match velocity');
-assert.ok(alongside(own, {...enemy, x: 11}, GALLEON, FRIGATE), 'large hulls use their real beams');
+assert.ok(alongside(own, {...enemy, x: 13}, GALLEON, FRIGATE), 'large hulls use their rendered collision rails');
+assert.equal(alongside(own, {...enemy, x: 11}, GALLEON, FRIGATE), false,
+  'the retired nominal-beam gap overlaps the rendered large hulls');
 assert.equal(alongside(own, {...enemy, x: 5}, GALLEON, FRIGATE), false, 'overlapping large hulls cannot board');
 assert.equal(targetHull('trader'), SCHOONER);
 assert.equal(targetHull('derelict'), SCHOONER);
 assert.equal(targetHull('indiaman'), FRIGATE);
 assert.equal(targetHull('navy'), CORVETTE);
 assert.equal(targetHull('raider'), CORVETTE);
+assert.equal(targetHull({id: 'small-raider', type: 'raider', profile: 'pirate-cutter'}), CUTTER);
+assert.equal(targetHull({id: 'stores', type: 'navy', profile: 'navy-storeship'}), BRIG);
+assert.equal(boardingStrength({ crew: { effectiveCrew: 7.8 }, allocations: {
+  resting: 2, fishing: 1, repair: 1 } }, 12), 3, 'only fit hands released from work enter combat');
+assert.equal(boardingStrength({ crew: { effectiveCrew: 5 }, allocations: {} }, 2), 2, 'boarding party is capped by actual headcount');
+assert.equal(boardingStrength({ crew: { effectiveCrew: 0 }, allocations: {} }, 0), 0, 'captain can fight without inventing hands');
+const casualtyGame = { crew: 8, captaincy: { takeWounds(n) { this.total = (this.total || 0) + n;
+  return { ok: true, wounded: this.total }; } } };
+assert.deepEqual(settleBoardingCasualties(casualtyGame, { losses: 2, wounded: 3 }),
+  { losses: 2, wounds: 3, headcount: 6 });
+assert.equal(casualtyGame.crew, 6); assert.equal(casualtyGame.captaincy.total, 3,
+  'boarding dead and wounded update the authoritative captain roster');
 const wrappedOwn = {...own, x: WORLD_W / 2 - 3};
 const wrappedEnemy = {...enemy, x: wrapX(wrappedOwn.x + 8)};
 assert.ok(contact(wrappedOwn, wrappedEnemy), 'world seam is eight metres, not a globe apart');
@@ -84,6 +98,15 @@ for (const change of [{x: 40}, {yaw: .6}, {speed: 4}]) for (const hostile of [fa
   if (!hostile) g.boardAttempt = {id: target.id, elapsed: 0};
   for (let i = 0; i < 98; i++) tick();
   assert.equal(calls.length, 0, 'returning to contact does not restore earlier progress');
+}
+{
+  const {g, target, calls} = game();
+  g.v2 = { canAttack: () => false };
+  g.boardAttempt = {id: target.id, elapsed: 4.9};
+  updateGrapples(g, .05, target, null, null, 1);
+  assert.equal(g.boardable, null, 'port/faction policy can suppress physical boarding contact');
+  assert.equal(g.boardAttempt, null, 'a forbidden target cannot retain grapple progress');
+  assert.equal(calls.length, 0);
 }
 {
   const {g, calls} = game();

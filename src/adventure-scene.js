@@ -58,14 +58,25 @@ export function sceneKit(water = true) {
   };
   return { scene, box, label, mat, dispose };
 }
-export function fighterModel(actor, kit) {
-  const body = portPerson(Number(actor.id.split('-').pop()) + (actor.team === 'crew' ? 2 : 0), 'sailor', actor.team === 'crew' ? 0x315b68 : 0x784735);
+export function fighterModel(actor, kit, faction = 'pirate') {
+  const body = portPerson(Number(actor.id.split('-').pop()) + (actor.team === 'crew' ? 2 : 0), 'sailor', null, 'caribbean', faction);
   body.group.scale.setScalar(1);
+  let marker = null;
+  if (actor.team === 'crew') {
+    if (!kit.crewMarker) {
+      const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 80;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#102d3ee6'; ctx.fillRect(0, 0, 256, 80);
+      ctx.fillStyle = '#9de7ff'; ctx.textAlign = 'center'; ctx.font = 'bold 48px sans-serif'; ctx.fillText('CREW', 128, 58);
+      kit.crewMarker = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthWrite: false });
+    }
+    marker = new THREE.Sprite(kit.crewMarker); marker.position.y = 2.08; marker.scale.set(.85, .27, 1);
+    body.group.add(marker);
+  }
   const weapons = {};
   for (const id of ['pistol', 'musket', 'sword']) {
     const gun = weaponModel(id, kit); gun.position.set(0.27, 1.18, 0.3);
     body.group.add(gun); weapons[id] = gun;
   }
   (kit.actors || kit.scene).add(body.group);
-  return { ...body, weapons };
+  return { ...body, weapons, marker };
 }

@@ -1,17 +1,21 @@
 // Rounded, articulated age-of-sail people, with deterministic faces and dress.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { crewDress } from './crew-dress.js';
 
-export function portPerson(seed = 0, role = 'sailor', uniform = null, region = 'caribbean') {
+export function portPerson(seed = 0, role = 'sailor', uniform = null, region = 'caribbean', faction = null) {
   const group = new THREE.Group(), joints = [];
+  const dress = faction ? crewDress(faction, seed) : null;
+  group.userData.faction = dress?.faction || null;
   const east = ['chinese', 'japanese', 'straits'].includes(region), south = ['indian', 'bengali', 'swahili'].includes(region);
   const regional = east || south;
   const palette = [0x455d61, 0x79694e, 0x764b3e, 0x515246, 0x394656, 0x887968];
   const mat = color => new THREE.MeshStandardMaterial({ color, roughness: .88 });
-  const coatColor = uniform ?? palette[seed % palette.length];
+  const coatColor = dress?.coat ?? uniform ?? palette[seed % palette.length];
   const coat = mat(coatColor), skin = mat([0xb98260, 0x875438, 0xd7aa82, 0x65432f][seed % 4]);
-  const linen = mat(0xc8bea5), leather = mat(0x392d25), hair = mat(seed % 3 ? 0x352b24 : 0x756355);
+  const linen = mat(dress?.shirt ?? 0xc8bea5), leather = mat(0x392d25), hair = mat(seed % 3 ? 0x352b24 : 0x756355);
   const gold = mat(0xa48951), dark = mat(0x302e2a), eyes = mat(0x282722);
+  const trousers = dress ? mat(dress.trousers) : linen, trim = dress ? mat(dress.trim) : linen;
   function shape(geo, material, x, y, z, scale, parent = group) {
     const mesh = new THREE.Mesh(geo, material); mesh.position.set(x, y, z);
     if (scale) mesh.scale.set(...scale); mesh.castShadow = mesh.receiveShadow = true;
@@ -32,13 +36,22 @@ export function portPerson(seed = 0, role = 'sailor', uniform = null, region = '
   }
   taper(leather, .24, .24, .065, 0, .98, 0, hips, [1, 1, .67]);
   oval(gold, .01, .98, .164, [.041, .032, .012], hips);
+  if (dress?.belts) for (const side of [-1, 1]) {
+    const belt = shape(new THREE.BoxGeometry(.055, .53, .026), trim, 0, 1.19, .175, null, hips);
+    belt.rotation.z = side * .65;
+  }
+  if (dress?.sash) {
+    taper(trim, .247, .247, .12, 0, .99, 0, hips, [1, 1, .69]);
+    shape(new THREE.BoxGeometry(.09, .3, .025), trim, -.19, .81, .16, null, hips).rotation.z = -.2;
+  }
+  if (dress?.vest) oval(linen, 0, 1.19, .16, [.105, .18, .025], hips);
   for (const side of [-1, 1]) {
     if (!regional) for (let i = 0; i < 4; i++) oval(gold, side * .135, 1.09 + i * .065, .139, [.012, .012, .01], hips);
     const leg = new THREE.Group(); leg.position.set(side * .115, .85, 0); hips.add(leg);
-    taper(linen, .095, .07, .36, 0, -.18, 0, leg);
+    taper(trousers, .095, .07, .36, 0, -.18, 0, leg);
     const knee = new THREE.Group(); knee.position.y = -.35; leg.add(knee);
-    oval(linen, 0, 0, 0, [.072, .08, .074], knee);
-    taper(linen, .065, .04, .35, 0, -.17, 0, knee);
+    oval(trousers, 0, 0, 0, [.072, .08, .074], knee);
+    taper(trousers, .065, .04, .35, 0, -.17, 0, knee);
     oval(leather, 0, -.41, .055, [.078, .09, .15], knee);
     const arm = new THREE.Group(); arm.position.set(side * .255, 1.32, 0); hips.add(arm);
     oval(coat, 0, -.065, 0, [.079, .12, .083], arm);
@@ -64,7 +77,19 @@ export function portPerson(seed = 0, role = 'sailor', uniform = null, region = '
   }
   oval(hair, 0, -.067, .097, [.033, .007, .008], head);
   if (seed % 3 === 0) oval(hair, 0, -.094, .054, [.073, .052, .052], head);
-  if (regional) {
+  if (dress) {
+    if (dress.hat === 'tricorn') {
+      const brim = shape(new THREE.CylinderGeometry(.235, .235, .03, 3), dark, 0, .14, 0, null, head);
+      brim.rotation.y = Math.PI; taper(dark, .085, .12, .095, 0, .18, 0, head);
+      if (dress.belts) oval(trim, .1, .17, .08, [.035, .035, .012], head);
+    } else {
+      oval(dress.sash ? trim : linen, 0, .115, -.012, [.12, .075, .12], head);
+      if (dress.sash) {
+        oval(trim, .105, .09, -.045, [.04, .035, .04], head);
+        shape(new THREE.BoxGeometry(.04, .16, .018), trim, .12, .02, -.065, null, head);
+      } else taper(coat, .125, .125, .045, 0, .095, 0, head);
+    }
+  } else if (regional) {
     if (east) {
       // Crossed work jacket, sash and broad sleeves; a mixed port population.
       const collar = shape(new THREE.BoxGeometry(.045, .31, .025), linen, .04, 1.27, .15, null, hips); collar.rotation.z = -.45;

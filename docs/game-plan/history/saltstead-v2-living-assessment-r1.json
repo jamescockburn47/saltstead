@@ -1,0 +1,183 @@
+{
+  "schema_version": 3,
+  "review_id": "saltstead-v2-living-assessment",
+  "revision": 1,
+  "example": false,
+  "title": "Saltstead V2 — assessment and next evidence choices",
+  "summary": "This is the 13 September 2026 assessment record and a proposal for what to test next. Saltstead already has a substantial V2 implementation; the present findings remain provisional until the focused tests, recorded gameplay and human playtest below are completed.",
+  "scope": "Prepare a living assessment of the existing V2 build and choose the next evidence work: one priority playable journey, one short demonstration focus and one human playtest style. This version does not authorize new gameplay implementation, deployment, publication or publicity.",
+  "game": {
+    "description": "need to design more for the captain to do aboard this ship while the helmsman is sailing, including below deck on the larger ships. captains quarters, charts, useful research etc. still fun though. when the crew gets big enough, will have to check for provisions etc and plan trips to ports for restocking. when the ship is damaged or the crew is weak, sailing will be more difficult and they may need to resport to fishing or raiding\n\nwe need a choice of designated pirate haven. we also need to make different ports availabelt ot he two sides, and some whcih are neutral (but dangerous as you are likley to run into the other side if you go there",
+    "recorded_from": "Two original user messages in this Codex task dated 13 September 2026: the messages beginning ‘need to design more for the captain’ and ‘we need a choice of designated pirate haven’."
+  },
+  "decisions": [
+    {
+      "id": "next-playtest-priority",
+      "label": "Which journey should receive the next full playtest?",
+      "value": "first-career-prize",
+      "source": "agent",
+      "editable": true,
+      "rationale": "Recommended: the first career prize crosses the most important V2 boundaries in one player journey — preparation, sailing, combat, boarding, prize handling, return and reward — so it is the best first check for whether the parts form a coherent game.",
+      "affects": [
+        "step:2",
+        "check:2",
+        "check:3"
+      ],
+      "options": [
+        {
+          "value": "first-career-prize",
+          "label": "First career prize — recommended",
+          "impact": "Run the complete ordinary pirate journey and retain the result, setbacks and elapsed game and wall time."
+        },
+        {
+          "value": "captain-work-supplies",
+          "label": "Captain work and supplies",
+          "impact": "Concentrate on sailing under the helmsman, below-deck work, crew condition, repairs, provisions and port planning."
+        },
+        {
+          "value": "navy-aid",
+          "label": "Navy aid",
+          "impact": "Concentrate on a commission, signalling an observed ship, finite assistance and the conduct consequences of naval authority."
+        }
+      ]
+    },
+    {
+      "id": "video-focus",
+      "label": "What should the short gameplay film explain first?",
+      "value": "captains-decisions",
+      "source": "agent",
+      "editable": true,
+      "rationale": "Recommended: the captain’s decisions are the distinctive V2 addition and connect the sea simulation, helmsman, crew, stores, ports and career into one readable promise.",
+      "affects": [
+        "step:3",
+        "check:4"
+      ],
+      "options": [
+        {
+          "value": "captains-decisions",
+          "label": "Captain’s decisions — recommended",
+          "impact": "Lead with papers open during a real passage, then show provisions, orders, combat and recovery as consequences of command."
+        },
+        {
+          "value": "combat",
+          "label": "Combat",
+          "impact": "Lead with broadside, grapple and boarding, with shorter context for the career and logistics around the fight."
+        },
+        {
+          "value": "exploration",
+          "label": "Exploration",
+          "impact": "Lead with the procedural sea, real geography, ports and voyages, with command systems shown as support for travel."
+        }
+      ]
+    },
+    {
+      "id": "human-playtest-style",
+      "label": "How should the first human playtest be run?",
+      "value": "unassisted-short-session",
+      "source": "agent",
+      "editable": true,
+      "rationale": "Recommended: a short unassisted session best reveals whether a new player can understand the captain’s work, choose a useful action and recover from trouble without the test conductor supplying the missing design.",
+      "affects": [
+        "step:4",
+        "check:5"
+      ],
+      "options": [
+        {
+          "value": "unassisted-short-session",
+          "label": "Unassisted short session",
+          "impact": "Observe first-use comprehension and decisions with no guidance beyond the game itself."
+        },
+        {
+          "value": "guided-session",
+          "label": "Guided session",
+          "impact": "Prompt the player toward the target systems, which tests their feel and usefulness but provides weaker evidence of discovery."
+        }
+      ]
+    }
+  ],
+  "next_steps": [
+    {
+      "title": "Establish the current mechanical baseline",
+      "detail": "Run the project’s canonical verification command and the focused V2 checks. Record the exact revision, command output, failures and any checks that were unavailable; do not infer a pass from the existence of test scripts."
+    },
+    {
+      "title": "Play the selected V2 journey",
+      "detail": "Use ordinary entry and production controls for the chosen priority. Preserve actual actions, consequences, setbacks, active simulation time, wall time and any injected fixture separately."
+    },
+    {
+      "title": "Record and inspect the selected gameplay film",
+      "detail": "Scout the current build, prove a short representative take, capture a roughly one-minute film of the selected focus, inspect the encoded result in motion and retain honest staging and sound notes."
+    },
+    {
+      "title": "Run the selected human playtest",
+      "detail": "Observe whether the player understands what to do, why it matters and how to recover. Record assistance given, confusion, useful choices and pacing in the player’s own session rather than treating automation as a verdict on fun."
+    },
+    {
+      "title": "Revise this living assessment from evidence",
+      "detail": "Add the test, video and playtest findings, distinguish product defects from harness limits, and propose any gameplay change for a later explicit decision before implementation begins."
+    }
+  ],
+  "acceptance": [
+    "The canonical and focused V2 checks are run against the identified working tree; the record says exactly what passed, failed or was unavailable.",
+    "The selected priority journey reaches its intended player-visible consequence through the actual runtime, or stops at and preserves the first observed blocker.",
+    "The playtest records a credible setback or resource constraint and whether the existing recovery path works without duplicated rewards, invented supplies or a hidden dead end.",
+    "The encoded film shows input, action and consequence from the current build; its duration, dimensions, frame rate, decoding, staging and actual sound status are checked on the exact master.",
+    "The selected human session records the player’s comprehension, choices, assistance and wall-clock pacing; automated or accelerated evidence is not used to claim the game is fun.",
+    "The next revision separates observed findings from proposals and does not claim approval or implementation authority that the user has not given."
+  ],
+  "boundaries": [
+    "This is today’s assessment record and a set of future choices, not approval to alter gameplay or saves.",
+    "No test is reported as passed until its current output has been inspected; no video is reported complete until the exact export has been decoded and reviewed.",
+    "Staged state and accelerated simulation may isolate mechanics but cannot prove natural progression, human pacing or fun.",
+    "Deployment, publication, LinkedIn publicity, external communication and spending remain outside this proposal."
+  ],
+  "risks": [
+    "The working tree contains substantial current V2 work, so all findings remain provisional until the parent assessment identifies the exact tested revision and command results.",
+    "A competent automation driver can conceal discoverability and control problems; the chosen human session is still required for comprehension and pacing.",
+    "The existing deterministic trailer route is silent and the game’s procedural WebAudio follows wall time, so sound needs its own proved real-time capture route or an explicit silent-film decision.",
+    "No comparison games or design examples were researched for this assessment because it records the present Saltstead build and immediate evidence choices; inspirations are intentionally empty."
+  ],
+  "open_questions": [],
+  "inspirations": [],
+  "development": {
+    "purpose": "proposal",
+    "stage": "testing",
+    "updated": "2026-09-13",
+    "summary": "The initial living assessment has been prepared from the user-authored V2 brief and inspected project evidence. Mechanical, recorded-play and human-play verdicts are pending and must replace the provisional findings in a later revision.",
+    "next": "Choose the three editable evidence preferences above and return the generated reply in chat; the parent assessment can then run or record the agreed next checks without treating this page as implementation authority.",
+    "change_note": "Created the first Saltstead V2 living assessment and three editable choices for the next playtest, gameplay film and human session.",
+    "approved_plan": null,
+    "milestones": [
+      {
+        "title": "Prepare the assessment page",
+        "status": "done",
+        "detail": "Create and validate the first standalone living game plan from the user-authored V2 brief.",
+        "evidence": "Schema-version-3 review source prepared on 13 September 2026 and rendered by the installed build_design_review.py builder; no gameplay test result is claimed."
+      },
+      {
+        "title": "Establish the current mechanical baseline",
+        "status": "planned",
+        "detail": "Run the project’s canonical verification command and the focused V2 checks. Record the exact revision, command output, failures and any checks that were unavailable; do not infer a pass from the existence of test scripts.",
+        "evidence": null
+      },
+      {
+        "title": "Play the selected V2 journey",
+        "status": "planned",
+        "detail": "Use ordinary entry and production controls for the chosen priority. Preserve actual actions, consequences, setbacks, active simulation time, wall time and any injected fixture separately.",
+        "evidence": null
+      },
+      {
+        "title": "Record and inspect the selected gameplay film",
+        "status": "planned",
+        "detail": "Scout the current build, prove a short representative take, capture a roughly one-minute film of the selected focus, inspect the encoded result in motion and retain honest staging and sound notes.",
+        "evidence": null
+      },
+      {
+        "title": "Run the selected human playtest",
+        "status": "planned",
+        "detail": "Observe whether the player understands what to do, why it matters and how to recover. Record assistance given, confusion, useful choices and pacing in the player’s own session rather than treating automation as a verdict on fun.",
+        "evidence": null
+      }
+    ]
+  }
+}

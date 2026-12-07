@@ -13,7 +13,7 @@ try {
   await page.goto(process.argv[2] || 'http://127.0.0.1:5199', { waitUntil: 'networkidle2' });
   await page.click('#btnguest');
   await page.waitForSelector('#btnnew', { visible: true }); await page.click('#btnnew');
-  await page.waitForSelector('#btnpirate', { visible: true }); await page.click('#btnpirate');
+  await page.waitForSelector('#btnpirate', { visible: true }); await page.click('#btnpirate'); await page.click('.home-card');
   await page.waitForFunction(() => !!window.saltstead);
   await page.evaluate(async () => {
     document.getElementById('briefingclose')?.click();
@@ -81,6 +81,16 @@ try {
   const harbour = await stage(23.2, -82.4, 23.5, -83);
   assert(harbour.course, 'nearshore Havana departure gets an honest sea course');
   const havana = await runPassage('Havana departure');
+  await page.evaluate(async()=>{
+    const g=saltstead,{hullById}=await import('/src/shipyard.js');g.setHull(hullById('brig'));g.crew=12;
+    g.hull.rig=.55;g.hull.hull=.65;g.captaincy.state.crew={tired:5,wounded:3};g.goBelow();g.commandDesk.show('crew');
+  });
+  const burdened=await stage(23.5,-83,23.8,-83.5);assert(burdened.course);
+  const handed=await page.evaluate(()=>{const g=saltstead;g.mode='helm';g.commandDesk.show('crew');const handed=g.mode==='walk'&&!!g.course;g.goBelow();return handed;});
+  assert(handed,'opening the papers at the wheel actually hands the laid course to the helmsman');
+  const captainPassage=await runPassage('Damaged brig with captain below and papers open');
+  const capability=await page.evaluate(()=>{const g=saltstead;g.commandDesk.hide();return {mode:g.mode,...g.captaincy.report()};});
+  assert.equal(capability.mode,'below');assert(capability.speedFactor<1&&capability.handlingFactor<1);
   const refused = await page.evaluate(() => {
     const g = window.saltstead; g.maps.onCourse(40, -100);
     return { course: g.course, toast: g.toast.text };
@@ -100,6 +110,6 @@ try {
   assert(handback.stopped && handback.moved < 1e-6 && handback.toast.includes('breakers ahead'),
     'an impossible stale route hands back and remains genuinely held');
   assert.deepEqual(errors, []);
-  writeFileSync('media/navigation-runtime.json', JSON.stringify({ florida, repaired, held, havana, refused, handback, errors }, null, 2));
+  writeFileSync('media/navigation-runtime.json', JSON.stringify({ florida, repaired, held, havana, captainPassage, capability, refused, handback, errors }, null, 2));
   console.log('live-navigation: OK — complete main-loop voyage, port departure, held arrival and refused land');
 } finally { await browser.close(); }

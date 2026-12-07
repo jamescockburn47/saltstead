@@ -1,5 +1,13 @@
 # Saltstead — founding design document
 
+Current playable build: [Saltstead V2 — captain, company and command](V2.md).
+It connects captain's rooms and work, provisions, chosen homes, faction port policy,
+period signals, varied shipping and a five-operation career for each side.
+
+Longer design direction and tuning targets: [Captaincy](CAPTAINCY.md),
+[The living sea and career](GAME-ARC.md), [Flags and duties](FLAGS-AND-SIGNALS.md),
+and [Home havens and port access](HAVENS-AND-PORTS.md).
+
 *(Working title. Sibling project to Moorstead — same identity, new game.)*
 
 A sea-based pirate game. Plunder ships, earn at sea, climb from a leaky coble to a
@@ -562,7 +570,7 @@ boarding.
   ports, open-sea gait. ✓ DONE
 - **Phase 2 — the loop**: NPC merchants (traders/indiamen/navy/derelicts), cannons,
   boarding + aimed deck combat, loot, fencing, repairs, the legends live. ✓ DONE except
-  the first upgrade tier ← *we are here: the shipwright is the next rung*
+  later powered-ship eras. Seven sailing hulls and V2 career access are playable
 - **Phase 3 — crew and land**: hire/manage crew ✓ (hire/prizes), brain integration,
   taverns, rumours, bounded shore leave at twenty ports ✓; longboat land verbs ✓
   (digs and the hoard). Open-country walking remains disabled.

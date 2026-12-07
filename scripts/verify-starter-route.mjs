@@ -39,7 +39,7 @@ function check(label, origin) {
   console.log(`  ${label}: ${Math.round(distance)}m offshore, ${plan.outward.length}/${plan.homeward.length} waypoints`);
 }
 let checked = 0, refused = 0;
-for (const [id, faction] of [...START_PORTS.map(p => [p.id, 'pirate']), [null, 'pirate'], [null, 'navy']]) {
+for (const [id, faction] of [...START_PORTS.map(p => [p.id, p.faction]), [null, 'pirate'], [null, 'navy']]) {
   const start = startingAnchorage(id, faction), origin = latLonToWorld(start.lat, start.lon);
   check(`${id || 'default'} ${faction} departure`, origin); checked++;
   const harbour = starterHarbour(start.id, origin.x, origin.z);

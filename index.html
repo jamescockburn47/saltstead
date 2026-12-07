@@ -6,6 +6,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#0a1622" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/src/start.css" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Saltstead</title>
   <style>
@@ -336,23 +337,34 @@
       <button id="btncontinue">Continue the Voyage</button>
       <button id="btnnew">New Voyage</button>
       <div id="sidechoice">
-        <label class="sidehead" for="voyagecaptain">CAPTAIN'S NAME</label>
-        <input id="voyagecaptain" placeholder="Sea Rover" autocomplete="off" maxlength="24">
-        <label class="sidehead" for="voyageship">SHIP'S NAME</label>
-        <input id="voyageship" placeholder="The Sea Rover" autocomplete="off" maxlength="32">
-        <label class="sidehead" for="startport">WHERE DOES YOUR VOYAGE BEGIN?</label>
-        <select id="startport" aria-describedby="startdetail">
-          <option value="default">Home waters · by flag</option>
-        </select>
-        <div id="startdetail"></div>
+        <div class="identity-fields">
+          <label class="sidehead" for="voyagecaptain">CAPTAIN'S NAME</label>
+          <input id="voyagecaptain" placeholder="Sea Rover" autocomplete="off" maxlength="24">
+          <label class="sidehead" for="voyageship">SHIP'S NAME</label>
+          <input id="voyageship" placeholder="The Sea Rover" autocomplete="off" maxlength="32">
+        </div>
         <div id="starterror" role="alert"></div>
-        <div class="sidehead">UNDER WHICH COLOURS?</div>
-        <button id="btnpirate" class="side pirate">THE BLACK FLAG
-          <span>Answer to nobody. Faster than her class, plunder bleeds richer —
-          every honest sail is prey, and the King&rsquo;s corvettes hunt you.</span></button>
-        <button id="btnnavy" class="side navy">THE KING&rsquo;S COLOURS
-          <span>Hunt the pirates off the lanes. The trade sails easy under your
-          guns — and a signal rocket (G) brings the squadron to your side.</span></button>
+        <div class="choice-kicker">CHOOSE YOUR COLOURS</div>
+        <p class="choice-lead">Your flag decides whom you protect, whom you may take,
+          where you are admitted and what help can reach you. Both careers can explore
+          the world, follow the Broken Atlas and earn command of every sailing hull.</p>
+        <div class="faction-cards">
+          <button id="btnpirate" class="side pirate faction-card"><span class="faction-mark">☠</span>
+            <strong>RAISE THE BLACK FLAG</strong><span class="purpose">Make your fortune and keep your chosen haven free.</span>
+            <span class="terms"><span><b>Edge</b> Faster raiding, richer plunder, freedom to choose prey.</span>
+            <span><b>Duty</b> Bring prizes and captured supplies home; fight named operation rivals.</span>
+            <span><b>Cost</b> The Navy hunts you, and your flag cannot request naval aid.</span></span></button>
+          <button id="btnnavy" class="side navy faction-card"><span class="faction-mark">⚓</span>
+            <strong>TAKE THE KING&rsquo;S COMMISSION</strong><span class="purpose">Protect the passage, its merchants and the crews under your guns.</span>
+            <span class="terms"><span><b>Edge</b> Naval cooperation, arranged supplies and service rewards.</span>
+            <span><b>Duty</b> Escort trade, rescue crews and suppress identified pirates.</span>
+            <span><b>Cost</b> Abuse of protected ships suspends aid and can revoke your commission.</span></span></button>
+        </div>
+        <section id="homechoice" hidden aria-live="polite">
+          <div class="home-head"><h2 id="homeheading">Choose your home</h2>
+            <button id="homeback" type="button" class="quiet">Change colours</button></div>
+          <p id="homeintro"></p><div id="homecards"></div>
+        </section>
       </div>
       <button id="btnlogout" class="quiet">Sign out</button>
     </div>
@@ -371,7 +383,7 @@
     <button id="tkD" aria-label="right / starboard helm">D ▶</button>
     <button id="tkS" aria-label="back / sheet out">S ▼</button>
     <button id="tkE" aria-label="the doing key">E · DO</button>
-    <button id="tkF" aria-label="fire the broadside">F 💥</button>
+    <button id="tkF" aria-label="fire the broadside">FIRE</button>
     <button id="tkT" aria-label="the helm">T · HELM</button>
     <button id="tkQ" aria-label="the anchor">Q ⚓</button>
     <button id="tkM" aria-label="the chart">M 🗺</button>
@@ -461,7 +473,7 @@
         <b>chain shot</b> shreds sails and slows a runner so you can board her whole.
         Reloading is slow alone and quick with a crew. Damage works both ways: a
         corvette's iron tears <b>your</b> rig and hull — watch the panel. The yard
-        at any port <b>repairs</b> her for coin. Boarding an armed ship is a real
+        at an admitted port <b>repairs</b> her for coin. Boarding an armed ship is a real
         fight — you aim pistols and muskets, close with a sword, and fight beside your crew. And when you are out-gunned (in a sloop, you are):
         <b>run</b>. A well-trimmed sloop outruns any corvette afloat, and
         <b>shallow water ends every chase</b> — a warship's keel dare not follow
@@ -524,7 +536,7 @@
       <h3>THE SHIPWRIGHT'S LADDER</h3>
       <p>You start in a <b>sloop</b>: one gun a side, twelve berths, the fastest and
         shallowest thing afloat. She is <b>not a warship</b> — she is a predator of
-        traders and a keeper of secrets. Survive, get rich, and any port's
+        traders and a keeper of secrets. Survive, get rich, and an admitted port's
         shipwright will build you up a <b>seven-rung ladder</b>:
         <b>sloop &rarr; cutter &rarr; schooner &rarr; brig &rarr; corvette &rarr;
         frigate &rarr; galleon</b>. Every rung buys guns, berths and speed and
@@ -536,9 +548,26 @@
       <p>From the brig up, your ship has a whole world <b>below decks</b>: find
         the dark <b>hatch grating</b> abaft the mainmast and press <kbd>E</kbd>
         to take the companionway down into the lantern-lit hold — ribs, beams,
-        cargo, the spare guns, and on the galleon the great cabin&rsquo;s chart
-        table and strongboxes. <kbd>E</kbd> climbs back up;
+        the captain&rsquo;s cabin and chart table, research papers, hammocks,
+        stores and carpenter&rsquo;s bench. Walk to a station and press <kbd>E</kbd>
+        to work; return to the companionway to climb up;
         <kbd>T</kbd> runs you straight from the hold to the tiller.</p>
+
+      <h3>YOUR COMMAND · V2</h3>
+      <p><kbd>H</kbd> opens the captain&rsquo;s papers. Plan food, water and repair
+        stores for the next leg; assign hands to repairs, rest, action or fishing.
+        Tired and wounded crews handle the ship less briskly. A damaged ship can
+        still limp to harbour, fish, or try a smaller opponent. Choose whether each
+        catch feeds the crew or goes to market.</p>
+      <p>The Navy protects trade and its squadron; pirate captains bring prizes and
+        supplies home to keep their chosen haven independent. Five operations build
+        each career and earn larger-hull access alongside the separate Broken Atlas.
+        Pirates choose Port Royal, Nassau, Tortuga or Île Sainte-Marie. Naval ports
+        serve the King&rsquo;s colours, pirate havens serve the Black Flag, and neutral
+        ports admit both under a truce at the quay. The approaches remain dangerous.</p>
+      <p>Naval help uses visible or audible signals. Acknowledgement takes time;
+        stores move only after a real donor reaches you. Attacking protected trade
+        costs standing and can suspend or revoke your commission and its support.</p>
 
       <h3>COLLISION &amp; RAMMING</h3>
       <p>Hulls are <b>solid</b>. Touch another ship gently and the hulls shoulder
@@ -611,7 +640,8 @@
         <tr><td><kbd>F</kbd></td><td>fire the broadside (turn the ship until she bears)</td></tr>
         <tr><td><kbd>R</kbd></td><td>swap the load — round shot / chain shot</td></tr>
         <tr><td><kbd>Q</kbd></td><td>the anchor — let go in soundings / weigh and sail on</td></tr>
-        <tr><td><kbd>G</kbd></td><td>the signal rocket (King&rsquo;s colours only) — the squadron converges on the pirate in sight</td></tr>
+        <tr><td><kbd>H</kbd></td><td>captain’s papers — passage plan, stores, crew orders, research and career</td></tr>
+        <tr><td><kbd>G</kbd></td><td>the signal book — flags by day, lanterns by night; a blank gun draws attention. A real ship must receive and answer.</td></tr>
         <tr><td><kbd>M</kbd></td><td>world chart — <b>click it to set a course</b>: with a hand aboard, the helmsman sails there (tacking upwind as needed) while you walk the deck</td></tr>
         <tr><td><kbd>B</kbd></td><td>speak to the crew — walk up to any hand and ask for sailing advice, local knowledge, or the way to a legend; they answer from what the ship truly knows</td></tr>
         <tr><td><kbd>O</kbd></td><td>out sweeps / sweeps in — row her at a slow crawl in any direction, wind be damned: the way out of irons, off a bank, or up a walled river. More hands row faster; a great hull creeps behind her longboat</td></tr>
@@ -672,7 +702,7 @@
     <button id="porthire">Sign on a hand</button>
     <button id="portrepair">Repairs</button>
     <button id="portship">The shipwright</button>
-    <button id="portleave">Put back to sea — E or Esc</button>
+    <button id="portleave">Cast off — crew take us clear</button>
   </div></div>
   <div class="hud" id="hint">T — take the tiller · WASD — walk the deck · drag — look · wheel — zoom</div>
   <div class="hud" id="toast" style="display:none; bottom:56px; left:0; width:100%;

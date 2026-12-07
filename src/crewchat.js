@@ -59,7 +59,7 @@ export function buildShipCard(s) {
   } else if (Number.isFinite(s.coastDist)) {
     rows.push(`Inshore — the coast is about ${Math.round(s.coastDist)} m off.`);
   }
-  if (s.aground) rows.push('She is AGROUND this moment — pole her head round and ease her off.');
+  if (s.aground) rows.push('She is AGROUND this moment — the crew are automatically backing or kedging her into clear water.');
   else if (s.anchorDown) rows.push('The anchor is down; she rides to her cable.');
   if (s.crippled) rows.push('She is CRIPPLED — one more holing sinks her. Repair is the only honest advice.');
   else if (Number.isFinite(s.rigPct) && (s.rigPct < 70 || s.hullPct < 70)) {

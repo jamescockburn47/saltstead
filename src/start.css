@@ -1,0 +1,48 @@
+:root {
+  --start-gold: #e5bd66; --start-ink: #f1eadb; --start-muted: #b8c4c8;
+  --start-black: #171a20; --start-navy: #183253; --start-line: rgba(229,189,102,.38);
+}
+#titlescreen:has(#sidechoice[style*="flex"]) { align-items:center; padding:24px 18px 48px; }
+#titlescreen #playbox, #titlescreen #sidechoice { width:min(980px, calc(100vw - 36px)); }
+#sidechoice .identity-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px 18px; }
+#sidechoice .identity-fields label { grid-row:1; align-self:end; }
+#sidechoice .identity-fields input { grid-row:2; }
+#sidechoice .choice-kicker { color:var(--start-gold); text-align:center; letter-spacing:3px; font-size:11px; }
+#sidechoice .choice-lead { max-width:720px; margin:0 auto; text-align:center; color:var(--start-muted); font-size:13px; line-height:1.55; }
+#sidechoice .faction-cards { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+#titlescreen #sidechoice button.faction-card { min-height:250px; padding:25px 26px; border-radius:2px; position:relative; overflow:hidden; }
+.faction-card::before { content:""; position:absolute; inset:0; opacity:.22; pointer-events:none;
+  background:radial-gradient(circle at 80% 10%, currentColor, transparent 42%); }
+#titlescreen #sidechoice .faction-card span { opacity:1; font-size:14px; line-height:1.45; }
+.faction-card .faction-mark { display:block; font-size:38px !important; line-height:1; margin-bottom:12px; }
+.faction-card strong { display:block; font-size:21px; letter-spacing:2px; margin-bottom:10px; }
+.faction-card .purpose { display:block; min-height:48px; font-size:15px !important; color:#fff5df; }
+.faction-card .terms { display:grid; gap:9px; margin-top:16px; font-size:14px; color:#e0e7e8; }
+.faction-card .terms b { color:inherit; letter-spacing:1px; text-transform:uppercase; font-size:10px; }
+#titlescreen #sidechoice button.faction-card.pirate { background:linear-gradient(145deg,#17191e 0%,#3f201e 100%); border-color:#b96758; color:#f4ddd5; }
+#titlescreen #sidechoice button.faction-card.navy { background:linear-gradient(145deg,#142943 0%,#1f4669 100%); border-color:#6fa4cf; color:#e0effb; }
+#sidechoice.home-stage .identity-fields,#sidechoice.home-stage .choice-kicker,
+#sidechoice.home-stage .choice-lead,#sidechoice.home-stage .faction-cards { display:none; }
+#sidechoice.home-stage { padding-top:8px; }
+#homechoice { border-top:1px solid var(--start-line); padding-top:18px; }
+#homechoice[hidden] { display:none; }
+.home-head { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+#homeheading { margin:0; color:var(--start-ink); font-size:20px; font-weight:normal; letter-spacing:3px; }
+#homeintro { color:var(--start-muted); font-size:13px; line-height:1.5; margin:8px 0 15px; }
+#titlescreen #homeback { width:auto; padding:7px 11px; font-size:11px; }
+#homecards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#titlescreen #sidechoice button.home-card,#titlescreen #sidechoice button.home-card:hover { display:grid; grid-template-columns:1fr auto; gap:6px 12px; padding:17px; text-align:left;
+  border-color:var(--start-line); background:linear-gradient(135deg,rgba(10,20,28,.98),rgba(31,34,33,.95)); color:var(--start-ink); }
+.home-card > span { grid-column:1/-1; }
+.home-card .home-region { color:var(--start-gold); font-size:10px; letter-spacing:1.6px; text-transform:uppercase; }
+.home-card strong { font-size:17px; letter-spacing:1px; }
+.home-card .home-name { grid-column:2; grid-row:2; color:var(--start-muted); text-align:right; font-style:italic; }
+.home-card .home-advantage,.home-card .home-drawback,.home-card .home-objective,.home-card .home-help { font-size:13px; line-height:1.42; }
+.home-card .home-drawback { color:#e4b1a7; }.home-card .home-help { color:#b8cfda; }
+.home-card em { grid-column:1/-1; margin-top:5px; color:var(--start-gold); font-size:11px; letter-spacing:2px; text-transform:uppercase; }
+@media (max-width:700px) {
+  #sidechoice .identity-fields,#sidechoice .faction-cards,#homecards { grid-template-columns:1fr; }
+  #sidechoice .identity-fields label,#sidechoice .identity-fields input { grid-row:auto; }
+  #titlescreen #sidechoice button.faction-card { min-height:0; }
+}
+@media (prefers-reduced-motion:reduce) { #titlescreen * { scroll-behavior:auto !important; } }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Command trial</title>
+<style>
+  body{margin:0;background:#10222b;color:#eadfbe;font:16px system-ui;display:grid;place-items:center;min-height:100vh}
+  main{width:min(680px,90vw);background:#18323c;border:1px solid #94784c;padding:24px}button{margin:4px;padding:9px 12px}
+  dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}dd{margin:0;text-align:right}#notice{min-height:1.5em;color:#e8b867}
+</style>
+<main><h1>Captain's command trial</h1><p id="notice">Choose duties and resolve the patrol.</p>
+  <section id="duties"></section><p><button id="advance">Advance two minutes</button></p>
+  <section><button id="strike">Player broadside</button><button id="support">Request and resolve support</button><button id="rescue">Rescue two</button></section>
+  <dl id="status"></dl>
+</main>
+<script type="module">
+  import {DUTIES,newVoyage,chooseDuty,advancePassage,playerStrike,requestSupport,resolveSupport,rescue,view} from './game.mjs';
+  const state=newVoyage(),duties=document.querySelector('#duties'),status=document.querySelector('#status'),notice=document.querySelector('#notice');
+  const render=()=>{const v=view(state);status.innerHTML=Object.entries(v).map(([k,value])=>`<dt>${k}</dt><dd>${value}</dd>`).join('');};
+  for(const duty of DUTIES){const button=document.createElement('button');button.textContent=duty;button.onclick=()=>{chooseDuty(state,duty);notice.textContent=`${duty} selected`;render();};duties.append(button);}
+  document.querySelector('#advance').onclick=()=>{advancePassage(state,120);notice.textContent='Two active minutes passed.';render();};
+  document.querySelector('#strike').onclick=()=>{notice.textContent=playerStrike(state)?'Broadside landed.':'No target remains.';render();};
+  document.querySelector('#support').onclick=()=>{requestSupport(state);resolveSupport(state);notice.textContent='Support answered.';render();};
+  document.querySelector('#rescue').onclick=()=>{rescue(state,2);notice.textContent='Two sailors recovered.';render();};render();
+</script>
+</html>

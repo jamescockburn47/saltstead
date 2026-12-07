@@ -3,7 +3,8 @@
 import {
   shipCapsule, segSegNearest, collideShips, ramSeverity, RAM_HURT,
 } from '../src/collide.js';
-import { SLOOP, GALLEON, CORVETTE } from '../src/shipphysics.js';
+import { SLOOP, GALLEON, CORVETTE, SPECS } from '../src/shipphysics.js';
+import { hullDimensions } from '../src/shipframe.js';
 
 let failed = 0;
 const ok = (cond, msg) => { if (!cond) { console.error('  FAIL:', msg); failed++; } };
@@ -18,6 +19,26 @@ const ok = (cond, msg) => { if (!cond) { console.error('  FAIL:', msg); failed++
   const g = shipCapsule(5, 5, 1.3, GALLEON);
   ok(Math.hypot(g.bx - g.ax, g.bz - g.az) > Math.hypot(c.bx - c.ax, c.bz - c.az),
     'the galleon is the longer capsule');
+}
+
+// Execute buildHull's actual thirteen horizontal stations. Every visible
+// vertex must lie inside the canonical capsule, including the broad stern.
+for (const [name, spec] of Object.entries(SPECS)) {
+  const drawn = hullDimensions(spec), hw = drawn.width / 2, cap = shipCapsule(0, 0, 0, spec);
+  for (let i = 0; i <= 12; i++) {
+    const t = -1 + i / 6;
+    let taper = 1;
+    if (t > 0.15) taper *= 1 - 0.96 * ((t - 0.15) / 0.85) ** 2.1;
+    if (t < -0.7) taper *= 0.82;
+    const x = hw * taper, z = t * drawn.length / 2;
+    const d = segSegNearest(cap.ax, cap.az, cap.bx, cap.bz, x, z, x, z).d;
+    ok(d <= cap.r + 1e-9, `${name}: drawn station ${i} lies inside capsule`);
+  }
+}
+{
+  const drawn = hullDimensions(GALLEON), oldR = GALLEON.beam * 0.5 * 1.05;
+  ok(drawn.width / 2 > oldR,
+    'counterexample: the retired spec-beam capsule misses the galleon broadside');
 }
 
 // segment-segment nearest distance: the textbook cases

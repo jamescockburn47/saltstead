@@ -36,13 +36,9 @@ export function battleScene(battle) {
         cylinder(d.x + side * (w - .08), .5, z, .045, .06, 1, trim);
         box(d.x + side * (w - .08), 1.03, z, .15, .12, .71, trim);
       }
-      for (const z of [-l * .62, l * .62]) {
-        const barrel = cylinder(d.x + side * (w - .55), .55, z, .15, .19, 1.25, iron);
-        barrel.rotation.z = Math.PI / 2;
-        box(d.x + side * (w - .7), .25, z, .7, .35, .65, trim);
-      }
     }
-    cylinder(d.x, 5.5, 0, .16, .27, 11, hullMat);
+    const mast = g.cover.find(c => c.kind === 'mast' && c.x === d.x);
+    cylinder(mast.x, mast.h / 2, mast.z, .16, mast.w / 2, mast.h, hullMat);
     const yard = cylinder(d.x, 8.6, 0, .065, .1, d.w + 2, trim); yard.rotation.z = Math.PI / 2;
     const sailGeo = new THREE.PlaneGeometry(d.w + 1.3, 4, 12, 10), p = sailGeo.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, Math.cos(p.getX(i) / (d.w + 1.3) * Math.PI) * Math.cos(p.getY(i) / 4 * Math.PI) * .7);
@@ -55,13 +51,19 @@ export function battleScene(battle) {
     box(d.x, 10.8, .1, 1.1, .55, .03, d.team === 'crew' ? blue : red);
   }
   for (const b of g.bridges) {
-    box(b.x, -.06, b.z, b.w + .5, .12, b.d, deckMat);
+    box(b.x, -.06, b.z, b.w, .12, b.d, deckMat);
     for (const side of [-1, 1]) line([[g.ownX + g.decks[0].w / 2 - .2, 1, b.z + side * 1.1],
       [b.x, .62, b.z + side * 1.1], [g.enemyEdge + .2, 1, b.z + side * 1.1]], .035, trim);
   }
   for (const c of g.cover) if (c.kind !== 'mast') {
-    box(c.x, c.h / 2, c.z, c.w, c.h, c.d, hullMat);
-    for (const y of [.15, c.h - .15]) box(c.x, y, c.z, c.w + .04, .09, c.d + .04, trim);
+    if (c.kind === 'cannon') {
+      const barrel = cylinder(c.x, c.h - .19, c.z, .15, .19, c.w, iron);
+      barrel.rotation.z = Math.PI / 2;
+      box(c.x - c.side * .15, .25, c.z, .7, .35, c.d, trim);
+      continue;
+    }
+    box(c.x, c.h / 2, c.z, c.w - .04, c.h, c.d - .04, hullMat);
+    for (const y of [.15, c.h - .15]) box(c.x, y, c.z, c.w, .09, c.d, trim);
     if (c.kind === 'cabin') {
       for (const side of [-1, 1]) box(c.x + side * c.w * .27, 1.55, c.z + c.d / 2 + .03, .65, .6, .05, blue);
       box(c.x, c.h + .08, c.z, c.w + .25, .16, c.d + .2, trim);

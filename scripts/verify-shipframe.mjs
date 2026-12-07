@@ -2,7 +2,7 @@
 // Local<->world must round-trip exactly, the deck clamp must hold, and the
 // helm must be a reachable spot ON the deck.
 import {
-  DECK, HELM, frameFor, localToWorld, worldToLocal, clampToDeck, nearHelm,
+  DECK, HELM, frameFor, hullDimensions, localToWorld, worldToLocal, clampToDeck, nearHelm,
   gunPosts, crewPosts, holdFor,
 } from '../src/shipframe.js';
 import { SLOOP, BRIG, SPECS } from '../src/shipphysics.js';
@@ -58,6 +58,9 @@ ok(!nearHelm(0, DECK.maxZ - 0.3), 'the bow is not the helm');
   ok(p.x === b.deck.maxX - 0.2 && p.z === b.deck.minZ + 0.2, 'the clamp walks the brig\'s deck');
   ok(nearHelm(b.helm.x, b.helm.z, 1.5, b.helm), 'standing at the brig\'s helm counts');
   ok(!nearHelm(0, b.deck.maxZ - 0.3, 1.5, b.helm), 'her bow is not her helm');
+  const hd = hullDimensions(BRIG);
+  ok(Math.abs(hd.length - 11.2 * k) < 1e-9 && Math.abs(hd.width - 3.8 * k) < 1e-9,
+    'the shared hull envelope matches buildHull geometry');
 }
 
 // gun posts: however many guns a rung carries, every post sits INSIDE the

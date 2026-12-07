@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Command trial</title>
+<style>
+  body{margin:0;background:#10222b;color:#eadfbe;font:16px system-ui;display:grid;place-items:center;min-height:100vh}
+  main{width:min(680px,90vw);background:#18323c;border:1px solid #94784c;padding:24px}button{margin:4px;padding:9px 12px}
+  button[aria-pressed="true"]{background:#e8b867;border-color:#e8b867}button:disabled{opacity:.55}
+  h2{font-size:1rem;margin:20px 0 6px;color:#e8b867}dl{display:grid;grid-template-columns:1fr 1.5fr;gap:8px}dd{margin:0;text-align:right}#notice{min-height:1.5em;color:#e8b867}
+</style>
+<main><h1>Captain's command trial</h1><p id="notice">Choose duties and resolve the patrol.</p>
+  <h2>Standing duty</h2><section id="duties"></section>
+  <h2>Passage</h2><p><button id="advance">Advance two active minutes</button></p>
+  <h2>Operation</h2><section><button id="strike">Player broadside</button><button id="support">Request naval support</button><button id="resolve">Resolve naval response</button><button id="rescue">Rescue two</button></section>
+  <dl id="status"></dl>
+</main>
+<script type="module">
+  import {DUTIES,newVoyage,chooseDuty,advancePassage,playerStrike,requestSupport,resolveSupport,rescue,view} from './game.mjs';
+  const state=newVoyage(),duties=document.querySelector('#duties'),status=document.querySelector('#status'),notice=document.querySelector('#notice');
+  const labels={duty:'Standing duty',hull:'Hull condition',tired:'Tired hands',readiness:'Action readiness',mission:'Operation',target:'Target',contribution:'Player contribution',supportCredit:'Commanded support credit',rescued:'Sailors rescued',nextAction:'Next action'};
+  const shown=(key,value)=>['hull','readiness','contribution','supportCredit'].includes(key)?`${Math.round(value*100)}%`:value;
+  const render=()=>{const v=view(state);status.innerHTML=Object.entries(v).map(([k,value])=>`<dt>${labels[k]}</dt><dd>${shown(k,value)}</dd>`).join('');for(const b of duties.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.duty===v.duty);document.querySelector('#strike').disabled=!state.mission.targetAlive;document.querySelector('#support').disabled=state.mission.supportRequested;document.querySelector('#resolve').disabled=!state.mission.supportRequested||!state.mission.targetAlive;document.querySelector('#rescue').disabled=state.mission.targetAlive||state.mission.rescued>=2;};
+  for(const duty of DUTIES){const button=document.createElement('button');button.textContent=duty[0].toUpperCase()+duty.slice(1);button.dataset.duty=duty;button.onclick=()=>{chooseDuty(state,duty);notice.textContent=`${button.textContent} duty assigned.`;render();};duties.append(button);}
+  document.querySelector('#advance').onclick=()=>{advancePassage(state,120);notice.textContent='Two active minutes passed.';render();};
+  document.querySelector('#strike').onclick=()=>{notice.textContent=playerStrike(state)?'Broadside landed.':'No target remains.';render();};
+  document.querySelector('#support').onclick=()=>{requestSupport(state);notice.textContent='Naval support acknowledged; resolve its response.';render();};
+  document.querySelector('#resolve').onclick=()=>{resolveSupport(state);notice.textContent='Support resolved the target. Rescue two sailors to complete the operation.';render();};
+  document.querySelector('#rescue').onclick=()=>{rescue(state,2);notice.textContent='Two sailors recovered.';render();};render();
+</script>
+</html>

@@ -28,3 +28,27 @@ body.adventuring #helpbtn { display:none !important; }
   .adventure-status { top:10px; left:10px; font-size:13px; }
 }
 .adventuring #story-objective { display: none; }
+.combat-prompt { position:fixed; bottom:82px; left:50%; transform:translateX(-50%); z-index:5;
+  width:max-content; max-width:min(590px,90vw); box-sizing:border-box; text-align:center;
+  background:#11252def; color:#fff3d4; border:1px solid #c5a766; border-radius:5px;
+  padding:10px 16px; pointer-events:none; font:14px/1.5 Georgia,serif; }
+.combat-prompt strong { display:block; font:700 19px/1.4 system-ui,sans-serif; color:#ffe2a0; }
+.combat-prompt span { display:block; margin-top:3px; }
+.combat-prompt[hidden] { display:none; }
+.hud.combat-prompt { left:18px; transform:none; max-width:min(340px,calc(100vw - 36px)); }
+.adventuring #starter-guide { display:none; }
+.adventure-controls { position:absolute; bottom:70px; left:50%; transform:translateX(-50%);
+  width:min(680px,90vw); display:flex; flex-direction:column; align-items:center; gap:8px; }
+.adventure-controls .combat-prompt, .adventure-controls .adventure-hint {
+  position:static; transform:none; width:100%; max-width:100%; box-sizing:border-box; }
+.adventure-controls .adventure-focus { position:static; transform:none; }
+@media (pointer:coarse) {
+  .combat-prompt { bottom:190px; max-width:90vw; font-size:12px; padding:6px 10px; }
+  .combat-prompt strong { font-size:15px; }
+  .adventure-controls { bottom:170px; }
+  .hud.combat-prompt { bottom:300px; }
+}
+@media (max-height:650px) and (pointer:fine) {
+  .combat-prompt { bottom:68px; padding:6px 10px; font-size:12px; }
+  .combat-prompt strong { font-size:16px; }
+}

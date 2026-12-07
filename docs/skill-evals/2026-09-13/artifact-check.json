@@ -1,0 +1,19 @@
+{
+  "isolatedTest": true,
+  "userApproval": false,
+  "errors": [],
+  "checks": [
+    "Exact creator description and current revision displayed",
+    "A changed choice disables agreement",
+    "Draft edit survives reload in the isolated profile",
+    "Review fits 390 px width",
+    "Final file loads and playback time advances in the delivered player"
+  ],
+  "video": {
+    "duration": 56,
+    "width": 1920,
+    "height": 1080
+  },
+  "pass": true,
+  "limit": "Playback advancement is an integration check, not continuous-motion or listening assessment."
+}

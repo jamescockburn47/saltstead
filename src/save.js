@@ -14,6 +14,10 @@ import { acceptCargo } from './town.js';
 import { acceptPortVoyage } from './port-voyage.js';
 import { acceptStory, acceptDiveCounts } from './story.js';
 import { acceptStartingPort } from './starts.js';
+import { acceptCaptainState } from './captain-state.js';
+import { acceptCareer } from './career.js';
+import { acceptSignalState } from './signal-runtime.js';
+import { acceptV2State } from './voyage-v2-state.js';
 
 const clamp01 = (v, dflt) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : dflt);
 
@@ -28,7 +32,7 @@ const clamp01 = (v, dflt) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) :
 // sea and nothing in the fish well.
 export function snapshotSave(ship, skyT, loot = {}) {
   return {
-    version: SAVE_VERSION,
+    version: SAVE_VERSION, edition: 2,
     ship: { x: ship.x, z: ship.z, yaw: ship.yaw, trim: ship.trim },
     skyT,
     hull: typeof loot.hull === 'string' ? loot.hull : 'sloop',
@@ -66,6 +70,9 @@ export function snapshotSave(ship, skyT, loot = {}) {
     starter: acceptStarter(loot.starter),
     story: acceptStory(loot.story, loot.won),
     diveCounts: acceptDiveCounts(loot.diveCounts),
+    captaincy: acceptCaptainState(loot.captaincy, {hullId:loot.hull,crew:loot.crew}),
+    career: acceptCareer(loot.career,loot.faction),
+    signals: acceptSignalState(loot.signals), v2: acceptV2State(loot.v2),
     checkpoint: acceptVoyage(loot.checkpoint),
     checkpointName: typeof loot.checkpointName === 'string' ? loot.checkpointName.slice(0, 80) : 'Voyage departure',
     checkpointReturn: !!loot.checkpointReturn,
@@ -81,7 +88,7 @@ function acceptVoyage(meta) {
   const m = meta.map;
   const mapOK = m && Number.isFinite(m.lat) && Number.isFinite(m.lon) && Number.isFinite(m.seed);
   return {
-    version: meta.version,
+    version: meta.version, edition: meta.edition === 2 ? 2 : 1,
     ship: { x: s.x, z: s.z, yaw: s.yaw, trim: Math.max(0, Math.min(1, s.trim)) },
     skyT: Number.isFinite(meta.skyT) ? meta.skyT : 0,
     // the hull id is vetted by the shipyard on load (hullById falls back to
@@ -117,6 +124,9 @@ function acceptVoyage(meta) {
     bests: (meta.bests && Number.isFinite(meta.bests.kmMin) && Number.isFinite(meta.bests.km)
       && Number.isFinite(meta.bests.min))
       ? { kmMin: meta.bests.kmMin, km: meta.bests.km, min: meta.bests.min } : null,
+    captaincy: acceptCaptainState(meta.captaincy, {hullId:meta.hull,crew:meta.crew}),
+    career: acceptCareer(meta.career,meta.faction),
+    signals: acceptSignalState(meta.signals), v2: acceptV2State(meta.v2),
     savedAt: meta.savedAt || 0,
     cargo: acceptCargo(meta.cargo),
     portVoyage: acceptPortVoyage(meta.portVoyage),
@@ -138,5 +148,8 @@ const storage = createSaveStorage();
 export const configureSaveSlot = (auth, options) => storage.configure(auth, options);
 export const saveGame = meta => storage.save(meta);
 export const clearSave = () => storage.clear();
-export async function loadGame() { return acceptSave(await storage.load()); }
+export async function loadGame() {
+  const raw = await storage.load();
+  return raw?.edition === 2 ? acceptSave(raw) : null; // V2 is a fresh career boundary.
+}
 export async function hasSave() { return (await loadGame()) !== null; }

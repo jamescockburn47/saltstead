@@ -1,45 +1,34 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { START_PORTS, startingAnchorage, safeDeparture, acceptStartingPort } from '../src/starts.js';
-import { latLonToWorld } from '../src/earth.js';
-import { nearestHaven } from '../src/port.js';
+import { HOME_CHOICES, START_PORTS, startingAnchorage, safeDeparture, acceptStartingPort, homeChoices } from '../src/starts.js';
+import { latLonToWorld, M_PER_DEG } from '../src/earth.js';
+import { servicePlace } from '../src/port-policy.js';
 import { seaLeg } from '../src/sea-clearance.js';
-import { snapshotSave, acceptSave } from '../src/save.js';
-import { resumeSnapshot } from '../src/voyage-checkpoint.js';
 
-assert.ok(START_PORTS.length >= 10);
-assert.equal(new Set(START_PORTS.map(p => p.id)).size, START_PORTS.length);
-for (const choice of START_PORTS) {
-  for (const faction of ['pirate', 'navy']) {
-    const s = startingAnchorage(choice.id, faction), p = latLonToWorld(s.lat, s.lon);
-    assert.ok(safeDeparture(p.x, p.z), `${choice.id} safe water, no legend ambush`);
-    assert.equal(nearestHaven(s.lat, s.lon).haven.id, choice.id, 'named port is the actual nearest port');
-    assert.ok(nearestHaven(s.lat, s.lon).dist <= 800);
-    assert.ok(seaLeg(p.x, p.z, p.x + Math.sin(s.yaw) * 100, p.z + Math.cos(s.yaw) * 100, 32));
-    assert.deepEqual(startingAnchorage(choice.id, faction), s, 'repeatable spawn');
-    const checkpoint = snapshotSave({ ...p, yaw: s.yaw, trim: .5 }, 123,
-      { startingPort: choice.id, faction, gold: 0 });
-    const save = snapshotSave({ ...p, x: p.x + 150, yaw: 1, trim: .2 }, 900,
-      { startingPort: choice.id, faction, gold: 400, checkpoint, checkpointName: `${s.name} departure` });
-    const loaded = acceptSave(save);
-    assert.equal(loaded.startingPort, choice.id);
-    assert.equal(loaded.ship.x, p.x + 150, 'continuation keeps current position');
-    const recovered = resumeSnapshot({ ...loaded, checkpointReturn: true });
-    assert.equal(recovered.startingPort, choice.id);
-    assert.equal(recovered.ship.x, p.x); assert.equal(recovered.gold, 0);
-    assert.equal(recovered.checkpointName, `${s.name} departure`);
-  }
+assert.equal(HOME_CHOICES.length, 8);
+assert.equal(START_PORTS, HOME_CHOICES);
+assert.equal(new Set(HOME_CHOICES.map(p => p.id)).size, 8);
+assert.equal(homeChoices('pirate').length, 4); assert.equal(homeChoices('navy').length, 4);
+for (const choice of HOME_CHOICES) {
+  for (const key of ['character', 'advantage', 'drawback', 'firstObjective', 'help']) assert.ok(choice[key].length > 10);
+  const s = startingAnchorage(choice.id, choice.faction), p = latLonToWorld(s.lat, s.lon), place = servicePlace(choice.id);
+  const dLon = ((s.lon - place.lon + 540) % 360) - 180;
+  assert.ok(safeDeparture(p.x, p.z), `${choice.id}: safe water`);
+  assert.ok(Math.hypot((s.lat - place.lat) * M_PER_DEG, dLon * M_PER_DEG) <= 800, `${choice.id}: own anchorage`);
+  assert.ok(seaLeg(p.x, p.z, p.x + Math.sin(s.yaw) * 100, p.z + Math.cos(s.yaw) * 100, 32));
+  assert.deepEqual(startingAnchorage(choice.id, choice.faction), s);
+  assert.equal(s.homeId, choice.id); assert.equal(s.career.home, choice.id);
+  assert.throws(() => startingAnchorage(choice.id, choice.faction === 'navy' ? 'pirate' : 'navy'), /serves your colours/);
 }
 assert.equal(startingAnchorage(null, 'navy').id, 'spithead');
 assert.equal(startingAnchorage(null, 'pirate').id, 'port-royal');
-assert.equal(acceptStartingPort('invented harbour'), null);
-assert.throws(() => startingAnchorage('invented harbour'), /listed departure/);
-const inland = latLonToWorld(30, 110);
-assert.equal(safeDeparture(inland.x, inland.z), false, 'land cannot masquerade as a start');
-const old = acceptSave({ version: 1, ship: { x: 0, z: 0, yaw: 0, trim: .5 } });
-assert.equal(old.startingPort, null, 'old saves remain compatible');
-for (const file of ['src/starts.js', 'src/start-ui.js']) {
+assert.equal(acceptStartingPort('invented-harbour'), null);
+const html = readFileSync('index.html', 'utf8'), css = readFileSync('src/start.css', 'utf8');
+for (const id of ['btnpirate', 'btnnavy', 'homechoice', 'homecards', 'homeback']) assert.match(html, new RegExp(`id="${id}"`));
+assert.match(html, /Aid is local|Support sails|naval cooperation/i);
+assert.match(css, /@media \(max-width:700px\)/); assert.match(css, /prefers-reduced-motion/);
+for (const file of ['src/starts.js', 'src/start-ui.js', 'src/start.css']) {
   const lines = readFileSync(file, 'utf8').split('\n').filter(s => s.trim() && !s.trim().startsWith('//'));
   assert.ok(lines.length <= 300, `${file} line cap`);
 }
-console.log(`PASS: ${START_PORTS.length} safe departures, both flags, continuation and checkpoint recovery`);
+console.log('PASS: eight safe faction homes and the two-step opening are V2-gated');

@@ -24,8 +24,9 @@
 
 import { boardingStation } from './boarding-approach.js';
 import { unit2 } from './noise.js';
-import { isLand, coastDistGame, worldToLatLon } from './earth.js';
+import { isLand, coastDistGame, worldToLatLon, dxWrap, wrapX } from './earth.js';
 import { inZone, zoneOf, DERELICT_ZONES } from './legendfx.js';
+import { initialTrafficState, profileFor } from './traffic-profile.js';
 
 export const CELL = 6000;        // spawn-table cell, game metres
 export const ACTIVE_R = 9000;    // simulate merchants within this of the player
@@ -84,6 +85,8 @@ export function cellMerchants(cx, cz) {
       const tr = unit2(cx * 7.7 + i * 13, cz * 5.3 + i * 7);
       type = tr < 0.56 ? 'trader' : tr < 0.72 ? 'indiaman' : tr < 0.86 ? 'navy' : 'raider';
     }
+    const identity = initialTrafficState(`m-${cx}-${cz}-${i}`, type);
+    const profile = profileFor({ id: `m-${cx}-${cz}-${i}`, type, profile: identity.profile });
     out.push({
       id: `m-${cx}-${cz}-${i}`,
       legendOrigin,
@@ -91,12 +94,13 @@ export function cellMerchants(cx, cz) {
       role: ROLE[type] || 'traffic',
       x, z,
       yaw: unit2(cx + i * 13, cz + i * 29) * Math.PI * 2,
-      speed: TYPES[type].cruise,
+      speed: profile.sailing.cruise,
       looted: false,
       routed: false, // a beaten corvette breaks off and runs like a trader
       // her hold, if she goes DOWN instead of being boarded: most of it
       // sinks with her, combat.js salvageValue floats the rest
       purse: Math.round((40 + unit2(cx * 9.1 + i * 3, cz * 4.3 + i * 5) * 180) * TYPES[type].goldMult),
+      ...identity,
     });
   }
   return out;
@@ -119,6 +123,7 @@ export function zoneDerelicts(zid = 'bermuda-triangle') {
     const z = zone.z + Math.cos(ang) * r;
     const ll = worldToLatLon(x, z);
     if (isLand(ll.lat, ll.lon)) continue;
+    const identity = initialTrafficState(`drl-${zid}-${i}`, 'derelict');
     out.push({
       id: `drl-${zid}-${i}`,
       legendOrigin: zid,
@@ -129,6 +134,7 @@ export function zoneDerelicts(zid = 'bermuda-triangle') {
       looted: false,
       routed: false,
       purse: Math.round((40 + unit2(i * 6.7 + salt, 91.3) * 180) * TYPES.derelict.goldMult),
+      ...identity,
     });
   }
   return out;
@@ -183,7 +189,9 @@ export const LOOK_T = 0.45;
 // the legacy doctrine holds: armed hulls hunt, honest hulls flee.
 // Deterministic given inputs.
 export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = null, laneYaw = null) {
-  const spec = TYPES[m.type] || TYPES.trader;
+  const base = TYPES[m.type] || TYPES.trader;
+  const sailing = m.profile ? profileFor(m).sailing : base;
+  const spec = { ...base, ...sailing };
   const wants = att || (spec.armed ? 'hunt' : 'flee');
   if (m.looted || m.type === 'derelict') {
     m.speed += (0 - m.speed) * Math.min(1, dt * 0.8); // strike sail, heave to
@@ -192,21 +200,23 @@ export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = 
     m.speed += (spec.cruise * speedMult - m.speed) * Math.min(1, dt * 0.3);
     laneSteer(m, laneYaw, dt);
   } else {
-    const d = Math.hypot(px - m.x, pz - m.z);
-    const hunts = wants === 'hunt' && spec.armed && !m.routed && !shoal;
+    const towardX = dxWrap(m.x, px), towardZ = pz - m.z;
+    const d = Math.hypot(towardX, towardZ);
+    const hunts = ((wants === 'hunt' && spec.armed) || wants === 'rendezvous')
+      && !m.routed && !shoal;
     if (wants === 'hunt' && spec.armed && !m.routed && shoal && d < HUNT_R) {
       // the chase ends at the shoal line: she bears away and stands off
-      const away = Math.atan2(m.x - px, m.z - pz);
+      const away = Math.atan2(-towardX, -towardZ);
       const err = wrapPi(away - m.yaw);
       m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
       m.speed += (spec.cruise * speedMult - m.speed) * Math.min(1, dt * 0.5);
-    } else if (hunts && d < HUNT_R) {
+    } else if (hunts && (wants === 'rendezvous' || d < HUNT_R)) {
       // the corvette crowds sail TOWARD the black flag — but she fights
       // like the navy taught her: inside NAVY_STANDOFF she bears away to
       // circle, holding the range where her broadside does the work. A
       // warship rakes; she does not ram (collide.js makes ramming REAL now,
       // and it would cost her as much as you).
-      const at = Math.atan2(px - m.x, pz - m.z);
+      const at = Math.atan2(towardX, towardZ);
       const close = d < (m.boardQuarry ? 22 : NAVY_STANDOFF);
       const station = m.boardQuarry && m.boardTarget && d < 160 ? boardingStation(m, m.boardTarget) : null;
       const err = wrapPi((station ? station.yaw : at + (close ? Math.PI / 2 : 0)) - m.yaw);
@@ -215,13 +225,13 @@ export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = 
         : m.boardQuarry && d < 90 ? 2.2 : close ? spec.cruise : spec.panic;
       m.speed += (want * speedMult - m.speed) * Math.min(1, dt * (station ? 2 : 0.5));
     } else if (wants === 'flee' && !m.routed && d < FLEE_R) {
-      const away = Math.atan2(m.x - px, m.z - pz);
+      const away = Math.atan2(-towardX, -towardZ);
       const err = wrapPi(away - m.yaw);
       m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
       m.speed += (spec.panic * speedMult - m.speed) * Math.min(1, dt * 0.5);
     } else if (m.routed && d < HUNT_R) {
       // beaten, she runs from the fight she started
-      const away = Math.atan2(m.x - px, m.z - pz);
+      const away = Math.atan2(-towardX, -towardZ);
       const err = wrapPi(away - m.yaw);
       m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
       m.speed += (spec.panic * speedMult - m.speed) * Math.min(1, dt * 0.5);
@@ -262,7 +272,7 @@ export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = 
       m.yaw += Math.max(-TURN * 2.5 * dt, Math.min(TURN * 2.5 * dt, err));
     }
   }
-  m.x += Math.sin(m.yaw) * m.speed * dt;
+  m.x = wrapX(m.x + Math.sin(m.yaw) * m.speed * dt);
   m.z += Math.cos(m.yaw) * m.speed * dt;
   return m;
 }

@@ -1,5 +1,6 @@
 // Deterministic boarding rules. Coordinates are metres on a bounded deck.
-import { boardingGround, moveBoarder, boardingWaypoint } from './boarding-ground.js';
+import { boardingGround, safeBoardingPosition } from './boarding-ground.js';
+import { stepBoardingAI } from './boarding-ai.js';
 import { firearm, skill01, FOCUS_MAX } from './boarding-skill.js';
 export const WEAPONS = Object.freeze({
   pistol: { damage: 44, range: 28, reload: 2.6 },
@@ -47,15 +48,22 @@ export function newBoarding(seed = 1, crew = 0, defenders = 4, options = {}) {
   for (let i = 0; i < clamp(defenders, 1, 12); i++) actors.push({
     id: `enemy-${i}`, team: 'enemy', x: (i % 2 ? 1 : -1) * ground.decks[1].w * .22,
     z: -ground.decks[1].d * .24 + Math.floor(i / 2) * ground.decks[1].d * .085,
-    hp: 100, cool: 3 + ((seed + i * 7) % 11) / 5, weapon: i % 3 ? 'pistol' : 'musket',
+    hp: 100, cool: 5 + ((seed + i * 7) % 11) / 5, weapon: i % 3 ? 'pistol' : 'musket',
     experience: enemyXP, assault: i % 3 !== 0,
   });
   for (let i = 0; i < clamp(crew, 0, 12); i++) actors.push({
     id: `crew-${i}`, team: 'crew', x: ground.ownX + (i % 2 ? 1 : -1) * ground.decks[0].w * .22,
     z: -ground.decks[0].d * .15 + Math.floor(i / 2) * ground.decks[0].d * .08,
-    hp: 85 + xp * 20 + morale * 10, cool: 1 + i * 0.2, weapon: i % 3 ? 'pistol' : 'musket',
+    hp: 85 + xp * 20 + morale * 10, cool: 3 + i * 0.2, weapon: i % 3 ? 'pistol' : 'musket',
     experience: xp, assault: i % 3 !== 0,
   });
+  const placed = [];
+  for (const actor of actors) {
+    const deck = ground.decks[actor.team === 'crew' ? 0 : 1];
+    const point = safeBoardingPosition(ground, actor, placed, deck);
+    if (!point) throw new Error('No legal boarding station');
+    Object.assign(actor, point); placed.push(actor);
+  }
   return { seed, random: seed >>> 0, player, actors, ground, status: 'fighting', elapsed: 0,
     reserves: Math.max(0, Math.min(48, Math.floor(crew)) - 12), enemyReserves: Math.max(0, Math.min(48, Math.floor(defenders)) - 12), downCrew: 0,
     phase: 'grappling', focus: FOCUS_MAX, focused: false, focusExhausted: false,
@@ -129,45 +137,17 @@ export function stepBoarding(state, seconds) {
       actor.downTime = (actor.downTime || 0) + dt;
       const reserve = actor.team === 'crew' ? 'reserves' : 'enemyReserves';
       if (state[reserve] > 0 && actor.downTime > 3) {
-        state[reserve]--; if (actor.team === 'crew') state.downCrew++;
         const deck = state.ground.decks[actor.team === 'crew' ? 0 : 1];
-        actor.x = deck.x + (Number(actor.id.split('-')[1]) % 2 ? 1 : -1) * deck.w * .2;
-        actor.z = -deck.d * .26; actor.hp = 100; actor.cool = 1; actor.downTime = 0;
+        const point = safeBoardingPosition(state.ground, {x:deck.x,z:-deck.d*.26}, state.actors, deck);
+        if (point) {
+          state[reserve]--; if (actor.team === 'crew') state.downCrew++;
+          Object.assign(actor, point, {hp:100,cool:1,downTime:0,windup:null,targetId:null});
+        }
       }
     }
     if (actor === state.player || actor.hp <= 0 || state.status !== 'fighting') continue;
     if (state.phase === 'secure') continue;
-    const targets = state.actors.filter(a => a.team !== actor.team && a.hp > 0)
-      .sort((a, b) => Math.hypot(a.x - actor.x, a.z - actor.z) - Math.hypot(b.x - actor.x, b.z - actor.z));
-    const target = targets[0];
-    if (!target) continue;
-    const dx = target.x - actor.x, dz = target.z - actor.z, d = Math.hypot(dx, dz);
-    actor.yaw = Math.atan2(dx, dz);
-    const waypoint = boardingWaypoint(state.ground, actor, target);
-    const across = waypoint !== target;
-    actor.moving = d > (actor.assault ? 1.65 : 7) || across;
-    if (actor.team === 'crew' && state.order === 'hold' && across) actor.moving = false;
-    if (actor.moving) {
-      const old = { x: actor.x, z: actor.z };
-      const wx = waypoint.x - actor.x, wz = waypoint.z - actor.z, wd = Math.hypot(wx, wz) || 1;
-      moveBoarder(state.ground, actor, wx / wd * dt * 1.45, wz / wd * dt * 1.45);
-      if (Math.hypot(actor.x - old.x, actor.z - old.z) < dt * 0.3)
-        moveBoarder(state.ground, actor, -wz / wd * dt * 1.4, wx / wd * dt * 1.4);
-    }
-    for (const other of state.actors) {
-      if (other === actor || other.hp <= 0) continue;
-      const sx = actor.x - other.x, sz = actor.z - other.z, separation = Math.hypot(sx, sz);
-      if (separation > .001 && separation < .65)
-        moveBoarder(state.ground, actor, sx / separation * dt * .9, sz / separation * dt * .9);
-    }
-    actor.equipped = d < 2 ? 'sword' : actor.weapon;
-    if (actor.cool <= 0) {
-      actor.windup = (actor.windup ?? .6) - dt;
-      if (actor.windup <= 0) {
-        attack(state, actor, aimDirection(actor.yaw, -.025), actor.equipped);
-        actor.windup = null;
-      }
-    }
+    stepBoardingAI(state, actor, dt, attack, aimDirection, rayBox);
   }
   settleBattle(state);
 }

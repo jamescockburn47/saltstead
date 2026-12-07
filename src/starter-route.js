@@ -1,5 +1,5 @@
 // A short, repeatable training passage from the actual hull, never a relocation.
-import { PORTS } from './ports.js';
+import { SERVICE_PLACES } from './port-policy.js';
 import { LEGENDS } from './legends.js';
 import { nearestHaven } from './port.js';
 import { worldToLatLon, dxWrap, wrapX, coastDistGame } from './earth.js';
@@ -7,7 +7,7 @@ import { route } from './lanes.js';
 import { seaLeg, seaPath } from './sea-clearance.js';
 import { ZONE_R, zoneOf } from './legendfx.js';
 
-const HARBOURS = [...PORTS, ...LEGENDS.filter(p => p.kind === 'haven')];
+const HARBOURS = SERVICE_PLACES;
 const ZONES = Object.keys(ZONE_R).map(zoneOf).filter(Boolean);
 export function starterHarbour(startingPort, x, z) {
   const named = HARBOURS.find(p => p.id === startingPort);

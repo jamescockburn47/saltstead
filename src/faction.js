@@ -9,13 +9,11 @@
 //     answers to nobody — and nobody comes when she whistles.
 //
 //   NAVY — the institutional edge. Her rated speed is her rated speed and
-//     the prize court takes its accounting, but she is never alone: a
-//     signal rocket (G) brings the squadron. Corvettes in range converge
-//     on her quarry, and if the sea is empty, the Admiralty SENDS one.
+//     the prize court takes its accounting, while real observed patrols can
+//     answer period signals and physically approach a lawful quarry.
 //
 // Attitude matrix: what each sail on the lanes does about the player.
-
-import { isLand, worldToLatLon } from './earth.js';
+import { dxWrap } from './earth.js';
 
 export const FACTIONS = {
   pirate: {
@@ -35,8 +33,8 @@ export const FACTIONS = {
     plunderMult: 1.0,
     hostileType: 'raider',
     flag: 'ensign',
-    signalRange: 4500,  // a rocket is seen this far
-    signalMax: 2,       // squadron mates that answer one signal
+    signalRange: 3200,  // the prearranged day hoist's useful visual range
+    signalMax: 1,       // one real contacted ship answers one request
   },
 };
 
@@ -66,6 +64,20 @@ export function canBoardType(type, factionId) {
   return type === 'raider' || type === 'derelict';
 }
 
+export function trafficFaction(type) {
+  if (type === 'navy') return 'navy';
+  if (type === 'raider') return 'pirate';
+  if (type === 'trader' || type === 'indiaman') return 'merchant';
+  return 'none';
+}
+
+// Naval cooperation never turns protection into piracy. Career standing can
+// further refuse support through `eligible`, but cannot make trade a target.
+export function canSupportTarget(target, innerTruce = false, eligible = true) {
+  if (!eligible || innerTruce || !target) return false;
+  return trafficFaction(target.type) === 'pirate' && target.observed === true;
+}
+
 // where a fresh voyage begins — each side weighs anchor in its OWN home
 // waters: the black flag off Port Royal (the pirate republic's harbour),
 // the King's commission at SPITHEAD — the fleet anchorage in the lee of
@@ -82,32 +94,20 @@ export function homeAnchorage(factionId) {
     : { name: 'Port Royal', lat: 17.85, lon: -76.9, yaw: 0.5 };
 }
 
-// the signal rocket: which navy sails answer, and whether the Admiralty
-// must send one over the horizon. sails: [{ id, type, x, z }]; returns
-// { converge: [id...nearest first], spawn: true when fewer than max answered }.
+// Compatibility query for older callers: only observed navy sails can answer,
+// and an empty sea never creates an informed responder.
 export function signalAnswer(sails, px, pz, range, max) {
   const near = sails
-    .filter((s) => s.type === 'navy')
-    .map((s) => ({ id: s.id, d: Math.hypot(s.x - px, s.z - pz) }))
+    .filter((s) => s.type === 'navy' && s.observed === true && s.visible === true
+      && s.lineClear !== false)
+    .map((s) => ({ id: s.id, d: Math.hypot(dxWrap(px, s.x), s.z - pz) }))
     .filter((s) => s.d <= range)
     .sort((a, b) => a.d - b.d)
     .slice(0, max)
     .map((s) => s.id);
-  return { converge: near, spawn: near.length < max };
+  return { converge: near, spawn: false };
 }
 
-// where an answering ship comes over the horizon: deterministic offset from
-// the signal position (seed decorrelates repeat signals), far enough out to
-// ARRIVE rather than materialise.
-export function escortBerth(px, pz, seed = 0) {
-  // golden-angle walk, widening — and the berth must be WATER: a corvette
-  // answering a rocket inside an archipelago must not materialise in a field
-  for (let k = 0; k < 24; k++) {
-    const ang = ((seed + k) * 2.399963) % (Math.PI * 2);
-    const r = 1800 + k * 140; // minutes away under a pressed corvette, not a materialisation
-    const x = px + Math.sin(ang) * r, z = pz + Math.cos(ang) * r;
-    const ll = worldToLatLon(x, z);
-    if (!isLand(ll.lat, ll.lon)) return { x, z };
-  }
-  return { x: px + Math.sin(seed) * 1800, z: pz + Math.cos(seed) * 1800 };
-}
+// Retained as a compatibility export while callers move to SignalRuntime.
+// A signal has no right to invent a ship or a berth.
+export function escortBerth() { return null; }

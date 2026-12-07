@@ -1,5 +1,10 @@
 # The passage layer — what occupies the captain while the helmsman sails
 
+September 2026: [V2 captaincy](V2.md) now connects this passage layer to
+walkable quarters, research, crew readiness and finite provisions. Its active-sea
+accounting supersedes this older spec's exclusion of provisioning. The individual
+activities below remain available; V2's distress recovery bounds the new hardship.
+
 *(Spec, approved 2026-07-18. DESIGN.md names the hole: "passage time is the game's
 biggest empty room". The helmsman + searoute made the room bigger: an Atlantic
 crossing is ~10 minutes of watching. This layer is the furniture.)*

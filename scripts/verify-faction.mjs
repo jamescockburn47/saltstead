@@ -3,10 +3,10 @@
 // the attitude matrix reads right from both decks, and the boarding law is
 // the boarding law.
 import {
-  FACTIONS, factionOf, attitude, canBoardType, signalAnswer, escortBerth,
-  homeAnchorage,
+  FACTIONS, factionOf, attitude, canBoardType, signalAnswer, homeAnchorage,
+  trafficFaction, canSupportTarget,
 } from '../src/faction.js';
-import { isLand, coastDistGame, latLonToWorld, worldToLatLon } from '../src/earth.js';
+import { isLand, coastDistGame } from '../src/earth.js';
 import { inZone } from '../src/legendfx.js';
 
 let failed = 0;
@@ -46,23 +46,31 @@ ok(!canBoardType('trader', 'navy') && !canBoardType('indiaman', 'navy'),
 ok(canBoardType('raider', 'navy') && canBoardType('derelict', 'navy'),
   'but takes pirates as prizes and dead ships as salvage');
 
-// the signal: nearest answer first, capped at max, the Admiralty fills gaps
+// only real observed ships answer; a signal never invents reinforcement
 {
   const sails = [
-    { id: 'a', type: 'navy', x: 1000, z: 0 },
-    { id: 'b', type: 'navy', x: 3000, z: 0 },
-    { id: 'c', type: 'navy', x: 9000, z: 0 },  // out of range
-    { id: 't', type: 'trader', x: 100, z: 0 }, // wrong cloth
+    { id: 'a', type: 'navy', x: 1000, z: 0, observed: true, visible: true },
+    { id: 'b', type: 'navy', x: 3000, z: 0, observed: true, visible: true },
+    { id: 'c', type: 'navy', x: 9000, z: 0, observed: true, visible: true },
+    { id: 't', type: 'trader', x: 100, z: 0, observed: true, visible: true },
   ];
   const full = signalAnswer(sails, 0, 0, 4500, 2);
   ok(full.converge.length === 2 && full.converge[0] === 'a' && full.converge[1] === 'b',
     `nearest two answer (${full.converge.join(',')})`);
   ok(!full.spawn, 'the squadron sufficed — nobody new is sent');
   const thin = signalAnswer(sails, 20000, 0, 4500, 2);
-  ok(thin.converge.length === 0 && thin.spawn, 'an empty sea brings the Admiralty');
+  ok(thin.converge.length === 0 && !thin.spawn, 'an empty sea stays empty');
   const one = signalAnswer([sails[0]], 0, 0, 4500, 2);
-  ok(one.converge.length === 1 && one.spawn, 'a lone answer still calls for one more');
+  ok(one.converge.length === 1 && !one.spawn, 'a lone observed ship is the only answer');
+  ok(signalAnswer([{ ...sails[0], visible: false }], 0, 0, 4500, 2).converge.length === 0,
+    'an unseen ship has no automatic knowledge');
 }
+
+ok(trafficFaction('trader') === 'merchant' && trafficFaction('raider') === 'pirate',
+  'traffic flags remain distinct');
+ok(canSupportTarget({ type: 'raider', observed: true }), 'an identified raider is lawful support quarry');
+ok(!canSupportTarget({ type: 'trader', observed: true }), 'support protects merchants');
+ok(!canSupportTarget({ type: 'raider', observed: true }, true), 'the inner truce suppresses pursuit');
 
 // each side weighs anchor in its own home waters — the black flag in the
 // Caribbean, the King's ships in England — and both anchorages are honest
@@ -90,24 +98,6 @@ ok(canBoardType('raider', 'navy') && canBoardType('derelict', 'navy'),
   }
   ok(homeAnchorage('anything-else').name === 'Port Royal',
     'an unknown flag launches with the black');
-}
-
-// the escort arrives from over the horizon, not out of thin air
-{
-  const b1 = escortBerth(500, 500, 1), b2 = escortBerth(500, 500, 2);
-  const d1 = Math.hypot(b1.x - 500, b1.z - 500);
-  ok(d1 > 1500, `she comes from a distance (${Math.round(d1)} m)`);
-  ok(Math.hypot(b1.x - b2.x, b1.z - b2.z) > 100, 'repeat signals answer from new bearings');
-  // and the berth is WATER, even when the rocket goes up in an archipelago:
-  // probe from the Florida coast, where most bearings at 1800 m are dry land
-  {
-    const shore = latLonToWorld(27.5, -80.2); // just off the Florida beach
-    for (let seed = 1; seed <= 12; seed++) {
-      const b = escortBerth(shore.x, shore.z, seed);
-      const ll = worldToLatLon(b.x, b.z);
-      ok(!isLand(ll.lat, ll.lon), `an answering corvette berths afloat (seed ${seed})`);
-    }
-  }
 }
 
 if (failed) { console.error(`verify-faction: ${failed} FAILED`); process.exit(1); }

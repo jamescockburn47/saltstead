@@ -28,6 +28,16 @@ export function frameFor(spec) {
   };
 }
 
+// The visible hull shell's horizontal envelope. ship.js builds this exact
+// length and width; collision and ground contact consume the same dimensions.
+export function hullDimensions(spec) {
+  const frame = frameFor(spec), s = frame.scale;
+  return {
+    length: frame.deck.maxZ - frame.deck.minZ + 1.6 * s,
+    width: (frame.deck.maxX + 0.35 * s) * 2,
+  };
+}
+
 // THE HOLD — the walkable frame BELOW deck for hulls that carry one
 // (shipyard.js `below: true`, brig and up). Same ship-local convention as
 // the deck: bow +z, y up from the group origin. The room sits inside the

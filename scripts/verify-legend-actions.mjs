@@ -13,6 +13,7 @@ function game(saved = null) {
     story: acceptStory(saved?.story), won: [...(saved?.won || [])], diveCounts: { ...(saved?.diveCounts || {}) },
     lootSeed: saved?.lootSeed || 1, diveTimer: 0, expTimer: 0, anchorDown: false, crippled: false,
     selkieJoined: !!saved?.story?.completed.includes('selkie-skerries'), saves: 0, messages: [],
+    v2: { lootCalls: [], loot(m) { this.lootCalls.push(m); } },
     say(text) { this.messages.push(text); }, logEvent() {}, persist() { this.saves++; },
     sufferHoling() { this.holed = true; }, keys: new Set() };
   g.storyMods = storyModifiers(g.story);
@@ -130,6 +131,7 @@ for (const [site, cell, cellId] of [
     const proofGame = game(); proofGame.storyRuntime.reset();
     proofGame.storyRuntime.runtime.current = { site, salvaged: false, sailed: 0 };
     dispatch.call(proofGame, { id: m.id, m });
+    assert.deepEqual(proofGame.v2.lootCalls, [m], 'actual boarding dispatches finite stores through V2 once');
     if (site === 'mary-celeste') assert.ok(proofGame.story.completed.includes(site));
     else assert.equal(proofGame.storyRuntime.runtime.current.salvaged, true);
   }

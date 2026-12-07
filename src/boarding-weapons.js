@@ -1,13 +1,14 @@
 import * as THREE from 'three';
+import { crewDress } from './crew-dress.js';
 
-export function firstPersonHands(kit) {
+export function firstPersonHands(kit, faction = 'pirate') {
   const group = new THREE.Group(), left = new THREE.Group(); group.add(left);
   for (const [side, wrist, elbow, parent] of [
     [1, [.23, -.31, -.34], [.34, -.55, -.06], group],
     [-1, [.21, -.28, -.8], [-.15, -.55, -.38], left],
   ]) {
     const a = new THREE.Vector3(...wrist), b = new THREE.Vector3(...elbow);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(.047, .085, a.distanceTo(b), 12), kit.mat(0x315b68));
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(.047, .085, a.distanceTo(b), 12), kit.mat(crewDress(faction).coat));
     arm.position.copy(a).add(b).multiplyScalar(.5); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize()); parent.add(arm);
     const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), kit.mat(0xb98260));
     palm.position.copy(a); palm.scale.set(.047, .065, .047); palm.rotation.z = side * .25; parent.add(palm);

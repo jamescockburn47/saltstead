@@ -1,0 +1,16 @@
+{
+  "saltstead-guards": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/guard-generated-and-deploy.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

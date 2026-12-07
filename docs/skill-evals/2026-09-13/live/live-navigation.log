@@ -1,0 +1,25 @@
+Florida full voyage {
+  done: true,
+  stopped: true,
+  aground: false,
+  ll: { lat: 26.89707480927853, lon: -79.5453358310149 },
+  t: 1715.4999999989875,
+  toast: 'THE MARK IS MADE — the helmsman heaves to and hands you the ship'
+}
+Havana departure {
+  done: true,
+  stopped: true,
+  aground: false,
+  ll: { lat: 23.449706796904536, lon: -82.89939564588923 },
+  t: 1915.3499999988057,
+  toast: 'THE MARK IS MADE — the helmsman heaves to and hands you the ship'
+}
+Damaged brig with captain below and papers open {
+  done: true,
+  stopped: true,
+  aground: false,
+  ll: { lat: 23.739507753874136, lon: -83.40516454212576 },
+  t: 2082.699999998811,
+  toast: 'THE MARK IS MADE — the helmsman heaves to and hands you the ship'
+}
+live-navigation: OK — complete main-loop voyage, port departure, held arrival and refused land

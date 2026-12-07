@@ -6,38 +6,20 @@
 import * as THREE from 'three';
 import { buildShip, buildHand } from './ship.js';
 import { waveHeight } from './waves.js';
-import { SCHOONER, CORVETTE, FRIGATE } from './shipphysics.js';
 import { frameFor, crewPosts } from './shipframe.js';
 import {
-  cellMerchants, stepMerchant, activeCells, zoneDerelicts, ACTIVE_R, TYPES,
+  cellMerchants, stepMerchant, activeCells, zoneDerelicts, ACTIVE_R,
 } from './merchants.js';
-import { newHullState, applyShot, speedFactor, isSinking, salvageValue, SINK_TIME } from './combat.js';
+import { applyShot, speedFactor, isSinking, salvageValue, SINK_TIME } from './combat.js';
 import { zoneOf, DERELICT_ZONES } from './legendfx.js';
 import { nearestLanePoint } from './lanes.js';
 import { dxWrap } from './earth.js';
 import { attitude } from './faction.js';
 import { LIVERIES } from './livery.js';
 import { spawnSurvivors, stepSurvivor, survivorFate } from './survivors.js';
-
-// what each trade SAILS — real rungs of the same ladder the player climbs,
-// so a lane full of ships is a lane full of different silhouettes, and the
-// two SERVICES wear their colours (livery.js): the navy blue-black and buff
-// under the ensign, the raider tarred black under the skull. Honest trade
-// stays honest wood — the liveries read against it.
-//   trader    a schooner, quick and unarmed
-//   indiaman  a three-masted square-rigger with a castle — the payday LOOKS it
-//   navy      a corvette with a visible broadside — the threat LOOKS it
-//   raider    a fore-and-aft brigantine, black to the waterline — fast and lawless
-//   derelict  a schooner gone grey, sails struck
-const NPC_HULLS = {
-  trader:   { spec: SCHOONER, masts: 2, guns: 0 },
-  indiaman: { spec: FRIGATE, masts: 3, square: true, guns: 2, castle: true, wheel: true },
-  navy:     { spec: CORVETTE, masts: 2, square: true, guns: 3, wheel: true, livery: LIVERIES.navy },
-  raider:   { spec: CORVETTE, masts: 2, guns: 3, wheel: true, livery: LIVERIES.pirate },
-  derelict: { spec: SCHOONER, masts: 2, guns: 0 },
-};
-// hands visible about her deck (the derelict's whole point is nobody's home)
-const NPC_HANDS = { trader: 2, indiaman: 4, navy: 5, raider: 5, derelict: 0 };
+import {
+  initialTrafficState, profileFor, renderDefinition, hullForTraffic, trafficSnapshot,
+} from './traffic-profile.js';
 
 // the dead fade to weathered grey (the liveried services paint at BUILD time)
 function tintShip(group, type) {
@@ -66,6 +48,7 @@ export class MerchantLayer {
     this.escortN = 0;          // signal-rocket corvettes minted this session
     this.swimmers = [];        // { s, group, arm } — souls in the water (survivors.js)
     this.takenCount = 0;       // swimmers the sea took since last asked (main toasts)
+    this.persisted = new Map(); // finite stores and damage survive streaming/reload
     // every dead water carries its own drifting fleet (bermuda, ghost fleet…)
     this.deadWaters = DERELICT_ZONES
       .map((id) => ({ id, zone: zoneOf(id) }))
@@ -100,6 +83,38 @@ export class MerchantLayer {
     return out;
   }
 
+  // Raise one explicit persistent hull (career operations use this door).
+  // Unknown/mismatched profile requests fall back to the deterministic type table.
+  spawn(spec = {}) {
+    if (!spec.id || !spec.type || this.sunk.has(spec.id) || this.looted.has(spec.id)) return null;
+    if (this.live.has(spec.id)) return spec.id;
+    const prior = this.persisted.get(spec.id);
+    const identity = initialTrafficState(spec.id, spec.type, spec.profile);
+    const m = { role: 'traffic', x: 0, z: 0, yaw: 0, speed: 0, purse: 0,
+      looted: false, routed: false, ...identity, ...spec, ...(prior?.m || {}) };
+    let profile = profileFor(m);
+    if (profile.type !== m.type) {
+      Object.assign(m, identity); profile = profileFor(m);
+    }
+    if (!Number.isFinite(m.speed) || m.speed <= 0) m.speed = profile.sailing.cruise;
+    const livery = m.type === 'navy' ? LIVERIES.navy : m.type === 'raider' ? LIVERIES.pirate : null;
+    const def = renderDefinition(m, livery), built = buildShip(def), seed = idHash(m.id);
+    tintShip(built.group, m.type);
+    const F = frameFor(def.spec);
+    for (const [i, p] of crewPosts(F.deck, profile.crew, seed).entries()) {
+      const hand = buildHand(seed + i, m.type);
+      hand.scale.setScalar(F.scale > 1.6 ? 1.15 : 1);
+      hand.position.set(p.x, F.deck.y, p.z); hand.rotation.y = ((seed + i * 37) % 7) - 3;
+      built.group.add(hand);
+    }
+    const dmg = prior?.dmg ? { ...prior.dmg } : { ...m.condition };
+    m.condition = { ...dmg };
+    this.scene.add(built.group);
+    this.live.set(m.id, { m, group: built.group, setSail: built.setSail,
+      setLantern: built.setLantern, dmg, sinkT: null, draft: def.spec.draft, spec: def.spec });
+    return m.id;
+  }
+
   // shoal: the player floats where a warship's keel dare not go (main.js
   // samples the terrain against merchants.js NAVY_SHOAL). night: living
   // crews hang masthead lanterns after dark (derelicts stay dark — nobody's
@@ -114,31 +129,13 @@ export class MerchantLayer {
     for (const spec of this.spawnable(px, pz)) {
       if (this.live.has(spec.id) || this.sunk.has(spec.id)) continue;
       if (Math.hypot(dxWrap(px, spec.x), spec.z - pz) > ACTIVE_R) continue;
-      const m = { ...spec, looted: this.looted.has(spec.id) };
-      const def = NPC_HULLS[m.type] || NPC_HULLS.trader;
-      const built = buildShip(def);
-      tintShip(built.group, m.type);
-      // hands about her deck — tinted AFTER, so the shared shirt materials
-      // never take the navy's paint
-      const seed = idHash(m.id);
-      const F = frameFor(def.spec);
-      for (const [i, p] of crewPosts(F.deck, NPC_HANDS[m.type] || 0, seed).entries()) {
-        const hand = buildHand(seed + i);
-        hand.scale.setScalar(F.scale > 1.6 ? 1.15 : 1); // big decks, honest-size people
-        hand.position.set(p.x, F.deck.y, p.z);
-        hand.rotation.y = ((seed + i * 37) % 7) - 3;
-        built.group.add(hand);
-      }
-      this.scene.add(built.group);
-      this.live.set(spec.id, {
-        m, group: built.group, setSail: built.setSail,
-        setLantern: built.setLantern, dmg: newHullState(), sinkT: null,
-        draft: def.spec.draft, spec: def.spec,
-      });
+      this.spawn({ ...spec, looted: this.looted.has(spec.id) });
     }
     // step + stream out
     for (const [id, e] of this.live) {
-      if (Math.hypot(dxWrap(px, e.m.x), e.m.z - pz) > ACTIVE_R * 1.2) {
+      if (!e.m.supportIntent
+        && Math.hypot(dxWrap(px, e.m.x), e.m.z - pz) > ACTIVE_R * 1.2) {
+        this.remember(e);
         this.scene.remove(e.group);
         this.live.delete(id);
         continue;
@@ -162,7 +159,28 @@ export class MerchantLayer {
       // an assisting corvette is handed her quarry; everyone else minds the
       // player, with the attitude their type owes the player's flag
       const q = quarryOf ? quarryOf(e.m.id) : null;
-      if (q) stepMerchant(e.m, q.x, q.z, dt, speedFactor(e.dmg), false, 'hunt');
+      const support = e.m.supportIntent;
+      const playerTarget = { x: px, z: pz, yaw: support?.playerYaw ?? e.m.yaw,
+        speed: support?.playerSpeed ?? 0, beam: support?.playerBeam ?? 3.2 };
+      const missionTarget = support?.operationId ? [...this.live.values()].find(other =>
+        other.m.id !== e.m.id && other.m.id.startsWith(`${support.operationId}:target:`))?.m : null;
+      const target = support?.target || (support?.mode === 'defend-target' ? missionTarget : playerTarget);
+      if (target && ['rendezvous', 'rendezvous-player', 'follow-player'].includes(support?.mode)) {
+        e.m.boardQuarry = true;
+        e.m.boardTarget = target;
+        stepMerchant(e.m, target.x, target.z, dt, speedFactor(e.dmg), false, 'rendezvous');
+      } else if (target && ['pursue', 'pursue-player'].includes(support?.mode)) {
+        e.m.boardQuarry = false;
+        stepMerchant(e.m, target.x, target.z, dt, speedFactor(e.dmg), false, 'hunt');
+      } else if (support?.mode === 'evade-player') {
+        e.m.boardQuarry = false;
+        stepMerchant(e.m, px, pz, dt, speedFactor(e.dmg), false, 'flee');
+      } else if (support?.mode === 'defend-target' && target) {
+        const playerNear = Math.hypot(e.m.x - px, e.m.z - pz) < 1500;
+        e.m.boardQuarry = false;
+        stepMerchant(e.m, playerNear ? px : target.x, playerNear ? pz : target.z,
+          dt, speedFactor(e.dmg), false, playerNear ? 'hunt' : 'rendezvous');
+      } else if (q) stepMerchant(e.m, q.x, q.z, dt, speedFactor(e.dmg), false, 'hunt');
       else {
         e.m.boardQuarry = !!this.boardQuarry;
         e.m.boardTarget = this.boardTarget || null;
@@ -175,6 +193,7 @@ export class MerchantLayer {
       const y = waveHeight(e.m.x, e.m.z, t) - e.draft;
       e.group.position.set(e.m.x, y, e.m.z);
       e.group.rotation.set(0, e.m.yaw, (1 - e.dmg.hull) * 0.12); // holed, she lists
+      e.m.condition = { ...e.dmg };
       const dead = e.m.looted || e.m.type === 'derelict';
       e.setSail(e.m.yaw, dead ? 0 : 0.5, windFrom, dead ? 0 : 0.6 * e.dmg.rig);
       e.setLantern(night && !dead);
@@ -267,7 +286,8 @@ export class MerchantLayer {
     const out = [];
     for (const e of this.live.values()) {
       if (e.sinkT !== null) continue;
-      out.push({ id: e.m.id, type: e.m.type, x: e.m.x, z: e.m.z, yaw: e.m.yaw, looted: e.m.looted });
+      out.push({ ...trafficSnapshot(e.m), x: e.m.x, z: e.m.z, yaw: e.m.yaw,
+        speed: e.m.speed, looted: e.m.looted, routed: e.m.routed, m: e.m });
     }
     return out;
   }
@@ -303,27 +323,9 @@ export class MerchantLayer {
   // table's world trade is untouched. Returns her id. The stern chase
   // (chase.js) lifts hunters through the same berth: type picks the flag —
   // a corvette for a hot pirate, a raider for a fat King's ship.
-  spawnEscort(x, z, yaw = 0, type = 'navy') {
+  spawnEscort(x, z, yaw = 0, type = 'navy', profile = null) {
     const id = `esc-${++this.escortN}`;
-    const def = NPC_HULLS[type] || NPC_HULLS.navy;
-    const built = buildShip(def);
-    const seed = idHash(id);
-    const F = frameFor(def.spec);
-    for (const [i, p] of crewPosts(F.deck, NPC_HANDS[type] ?? NPC_HANDS.navy, seed).entries()) {
-      const hand = buildHand(seed + i);
-      hand.position.set(p.x, F.deck.y, p.z);
-      built.group.add(hand);
-    }
-    this.scene.add(built.group);
-    this.live.set(id, {
-      m: {
-        id, type, x, z, yaw, speed: (TYPES[type] || TYPES.navy).cruise,
-        looted: false, routed: false, purse: 0,
-      },
-      group: built.group, setSail: built.setSail, setLantern: built.setLantern,
-      dmg: newHullState(), sinkT: null, draft: def.spec.draft, spec: def.spec,
-    });
-    return id;
+    return this.spawn({ id, type, ...(profile ? { profile } : {}), x, z, yaw, role: 'patrol' });
   }
 
   // fresh wrecks — where ships went down this session: [{ x, z, age }].
@@ -339,6 +341,7 @@ export class MerchantLayer {
     this.wrecks().push({ x: e.m.x, z: e.m.z, age: 0 });
     if (e.m.type !== 'derelict') {
       for (const s of spawnSurvivors(idHash(id), e.m.x, e.m.z)) {
+        s.sourceId = id;
         const body = this.buildSwimmer();
         this.scene.add(body.group);
         this.swimmers.push({ s, group: body.group, arm: body.arm });
@@ -415,5 +418,59 @@ export class MerchantLayer {
   poseOf(id) {
     const e = this.live.get(id);
     return e ? { x: e.m.x, z: e.m.z, yaw: e.m.yaw, looted: e.m.looted } : null;
+  }
+
+  targetHullOf(id) {
+    const e = this.live.get(id);
+    return e ? hullForTraffic(e.m) : null;
+  }
+
+  setSupportIntent(id, intent) {
+    const e = this.live.get(id);
+    if (!e) return false;
+    e.m.supportIntent = intent || null;
+    return true;
+  }
+
+  remember(e) {
+    const { supportIntent, boardTarget, boardQuarry, boardSide, boardAligned, ...m } = e.m;
+    this.persisted.set(e.m.id, { m: { ...m,
+      stocks: m.stocks ? { ...m.stocks } : null, condition: { ...e.dmg } }, dmg: { ...e.dmg } });
+  }
+
+  trafficState() {
+    for (const e of this.live.values()) this.remember(e);
+    const removed = new Set([...this.looted, ...this.sunk]);
+    const rows = [...this.persisted].filter(([id]) => !removed.has(id))
+      .map(([id, state]) => ({ id, ...state.m }));
+    for (const id of this.looted) rows.push({ id, removed: this.sunk.has(id) ? 'sunk' : 'looted' });
+    return rows;
+  }
+
+  restoreTraffic(rows = []) {
+    this.persisted.clear(); this.looted.clear(); this.sunk.clear();
+    const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 120
+      && !['__proto__', 'constructor', 'prototype'].includes(id);
+    const types = new Set(['trader', 'indiaman', 'navy', 'raider', 'derelict']);
+    const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
+    for (const row of (Array.isArray(rows) ? rows : []).slice(-400)) {
+      if (!validId(row?.id)) continue;
+      if (row.removed === 'looted' || row.removed === 'sunk') {
+        this.looted.add(row.id); if (row.removed === 'sunk') this.sunk.add(row.id); continue;
+      }
+      if (!types.has(row.type) || !Number.isFinite(row.x) || !Number.isFinite(row.z)) continue;
+      const identity = initialTrafficState(row.id, row.type, row.profile), profile = profileFor({ ...row, ...identity });
+      const condition = { hull: Math.max(0, Math.min(1, finite(row.condition?.hull, identity.condition.hull))),
+        rig: Math.max(0, Math.min(1, finite(row.condition?.rig, identity.condition.rig))) };
+      const stocks = profile.supplies ? Object.fromEntries(['food', 'water', 'repair'].map(kind => [kind,
+        Math.max(0, Math.min(profile.supplies[kind], finite(row.stocks?.[kind], 0)))])) : null;
+      const m = { id: row.id, type: row.type, ...identity, condition, stocks,
+        role: typeof row.role === 'string' ? row.role.slice(0, 32) : 'traffic',
+        x: row.x, z: row.z, yaw: finite(row.yaw, 0), speed: Math.max(0, Math.min(20, finite(row.speed, profile.sailing.cruise))),
+        purse: Math.max(0, finite(row.purse, 0)), routed: !!row.routed, looted: false,
+        missionForce: !!row.missionForce, namedFlagship: !!row.namedFlagship,
+        ...(typeof row.legendOrigin === 'string' ? { legendOrigin: row.legendOrigin.slice(0, 80) } : {}) };
+      this.persisted.set(row.id, { m, dmg: { ...condition } });
+    }
   }
 }
