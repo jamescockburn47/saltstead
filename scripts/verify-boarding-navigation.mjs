@@ -61,22 +61,26 @@ for (const hull of hulls) {
 }
 for (const name of ['boarding-ground', 'boarding-space', 'boarding-navigation', 'boarding-scene'])
   assert(readFileSync(`src/${name}.js`, 'utf8').split('\n').length <= 300);
-// F7 regression check: moving target shifting <= 0.65 m around a cover corner triggers replan instead of stalling.
+// F7 regression check (unconditional): moving target shifting <= 0.65 m behind a cover corner must replan.
 {
   const g = boardingGround('brig', 'brig'), deck = g.decks[1];
   const crate = g.cover.find(o => o.kind === 'crate' && o.x > g.bridges[0].x);
-  const start = safeBoardingPosition(g, { x: crate.x, z: crate.z - crate.d / 2 - .65 }, [], deck);
-  const t0 = safeBoardingPosition(g, { x: crate.x + crate.w / 2 + .45, z: crate.z + crate.d / 2 + .2 }, [], deck);
-  const t1 = safeBoardingPosition(g, { x: crate.x, z: crate.z + crate.d / 2 + .55 }, [], deck);
-  if (t0 && t1 && Math.hypot(t1.x - t0.x, t1.z - t0.z) <= .65) {
-    const actor = { ...start };
-    for (let s = 0; s < 400 && Math.hypot(t0.x - actor.x, t0.z - actor.z) > .08; s++) {
-      const wp = boardingWaypoint(g, actor, t0), dx = wp.x - actor.x, dz = wp.z - actor.z, d = Math.hypot(dx, dz);
-      if (d > 0) moveBoarder(g, actor, dx / d * Math.min(d, .08), dz / d * Math.min(d, .08));
-    }
-    const wpAfterShift = boardingWaypoint(g, actor, t1);
-    assert(Math.hypot(wpAfterShift.x - actor.x, wpAfterShift.z - actor.z) > .05,
-      'small corner shift <= 0.65m must replan instead of stalling at old waypoint');
+  const start = safeBoardingPosition(g, { x: crate.x, z: crate.z - crate.d / 2 - .7 }, [], deck);
+  // Pick a legal corner point T0 on the far side of the crate, then shift T1 <= 0.65 m along +z/-x.
+  const t0 = safeBoardingPosition(g, { x: crate.x + crate.w / 2 + .55, z: crate.z + crate.d / 2 + .55 }, [], deck);
+  const t1 = safeBoardingPosition(g, { x: t0.x - .45, z: t0.z + .1 }, [], deck);
+  const shift = Math.hypot(t1.x - t0.x, t1.z - t0.z);
+  assert(boarderClear(g, t0) && boarderClear(g, t1), 'corner-shift fixture positions are legal');
+  assert(shift > .2 && shift <= .65, `corner shift ${shift.toFixed(2)}m must stay within the 0.65m cache window`);
+  assert(!boardingSegmentClear(g, start, t0), 'initial target starts behind cover');
+  const actor = { ...start };
+  for (let s = 0; s < 500 && Math.hypot(t0.x - actor.x, t0.z - actor.z) > .08; s++) {
+    const wp = boardingWaypoint(g, actor, t0), dx = wp.x - actor.x, dz = wp.z - actor.z, d = Math.hypot(dx, dz);
+    if (d > 0) moveBoarder(g, actor, dx / d * Math.min(d, .08), dz / d * Math.min(d, .08));
   }
+  assert(Math.hypot(t0.x - actor.x, t0.z - actor.z) <= .12, 'actor reached T0');
+  const wpAfterShift = boardingWaypoint(g, actor, t1);
+  assert(Math.hypot(wpAfterShift.x - actor.x, wpAfterShift.z - actor.z) > .2,
+    'small corner shift <= 0.65m must advance/replan instead of stalling at T0');
 }
 console.log(`Boarding navigation: ${journeys} bidirectional obstacle/ship routes, every hull pairing, legal spawns, cannon/mast coverage and no tunnelling pass.`);

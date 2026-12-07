@@ -32,9 +32,13 @@ export async function closeAndGrapple(page) {
         Object.assign(driver, g.ship);
         const order = boardingStation(driver, { ...m, hullSpec: entry.spec });
         const matched = g.boardable?.id === id;
-        heading = matched ? m.yaw : driver.boardAligned ? order.yaw : windSafe(order.yaw);
+        const closeParallel = driver.boardAligned && distance < 20;
+        const clampedLead = closeParallel
+          ? m.yaw + Math.max(-0.22, Math.min(0.22, wrapAngle(order.yaw - m.yaw)))
+          : order.yaw;
+        heading = matched ? m.yaw : driver.boardAligned ? clampedLead : windSafe(order.yaw);
         wantedSpeed = matched ? m.speed : driver.boardAligned ? order.speed : Infinity;
-        phase = matched ? 'alongside' : driver.boardAligned ? 'match' : 'station';
+        phase = matched ? 'alongside' : closeParallel ? 'parallel' : driver.boardAligned ? 'match' : 'station';
       }
       const err = wrapAngle(heading - g.ship.yaw);
       g.keys.delete('KeyA'); g.keys.delete('KeyD');

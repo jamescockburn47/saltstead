@@ -126,7 +126,7 @@ for (const change of [{x: 40}, {yaw: .6}, {speed: 4}]) for (const hostile of [fa
   const closerEscort = { x: 0, z: 9, yaw: Math.PI / 2, speed: 3, type: 'navy' };
   const { g } = game();
   g.spec = CUTTER;
-  g.career = { operation: { spawns: [{ id: targetId, role: 'target' }] } };
+  g.career = { operation: { status: 'active', spawns: [{ id: targetId, role: 'target' }] } };
   g.merchants.live = new Map([
     ['esc-1', { m: closerEscort, sinkT: null }],
     [targetId, { m: missionCoaster, sinkT: null }],
@@ -139,6 +139,12 @@ for (const change of [{x: 40}, {yaw: .6}, {speed: 4}]) for (const hostile of [fa
   g.merchants.live.set('ambient-1', { m: alongsideOther, sinkT: null });
   updateGrapples(g, .05, { id: 'ambient-1', m: alongsideOther, dist: 8.5 }, null, null, 1, () => true);
   assert.equal(g.boardable?.id, targetId, 'active career operation target has priority among alongside hulls');
+  // Neutral-port zero-spam check: distant live ships must never trigger HARBOUR TRUCE announcements.
+  let truceAnnounces = 0;
+  g.v2 = { canAttack: (_t, _a, announce = true) => { if (announce) truceAnnounces++; return false; } };
+  g.merchants.live = new Map([['far-trader', { m: { x: 4000, z: 0, yaw: 0, speed: 1, type: 'trader' }, sinkT: null }]]);
+  for (let i = 0; i < 5; i++) updateGrapples(g, .05, null, null, null, 1, () => true);
+  assert.equal(truceAnnounces, 0, 'passive updateGrapples checks must pass announce=false and never spam toasts');
 }
 
 // Exercise the real pursuit integrator, including turning, acceleration and

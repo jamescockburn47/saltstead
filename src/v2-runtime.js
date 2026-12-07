@@ -92,8 +92,9 @@ export class VoyageV2 {
     const g=this.g,id=m.id,profile=profileFor(m),offered=m.stocks||{food:8+profile.crew*2,water:10+profile.crew*2,repair:2};
     const r=g.captaincy.report(),take=Object.fromEntries(Object.keys(offered).map(k=>[k,Math.min(offered[k],Math.max(0,r.capacity[k]-r.stores[k]))]));
     const claim=g.captaincy.claimLoot({id,available:offered,take});if(claim.ok){m.stocks=claim.remaining;this.event({type:'stores-secured',eventId:`secured:${id}`,targetId:id,amount:Object.values(take).reduce((a,b)=>a+b,0)});}
-    this.research.wreck(m.legendOrigin);this.conduct(m,false,'coerciveSeizure');this.defeated(m,true);
+    this.research.wreck(m.legendOrigin);this.conduct(m,false,'coerciveSeizure');
     if(g.faction==='navy'&&m.missionForce&&m.type==='raider'){const prisoners=Math.max(2,Math.min(4,m.crew||2));this.event({type:'crew-rescued',eventId:`prisoners:${id}`,count:prisoners,fromDanger:true,rescuedFrom:[{sourceId:id,count:prisoners}]});}
+    this.defeated(m,true);
     this.state.pendingPrize={id,targetId:id,targetRole:profile.id==='supply-trader'?'supply':profile.id==='coaster'?'coaster':m.type,targetClass:profile.hullKey,targetFaction:m.type==='navy'?'navy':m.type==='raider'?'pirate':'merchant',capturedAtSea:true,afloat:true,offshoreDistance:g.coastDist,namedFlagship:!!m.namedFlagship};
   }
   captured(){if(this.state.pendingPrize){this.state.prizes.push(this.state.pendingPrize);this.state.pendingPrize=null;}}

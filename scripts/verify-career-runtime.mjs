@@ -7,6 +7,9 @@ import { missionsFor } from '../src/career-missions.js';
 import { latLonToWorld } from '../src/earth.js';
 import { portAccess } from '../src/port-policy.js';
 import { route as safeRoute } from '../src/lanes.js';
+import { portBerths } from '../src/harbour-water.js';
+import { SERVICE_PLACES } from '../src/port-policy.js';
+import { SLOOP } from '../src/shipphysics.js';
 
 const allWater = () => true;
 assert.equal(operationBerths({ x: 0, z: 0 }, 8, allWater).length, 8);
@@ -188,15 +191,17 @@ assert.equal(capstoneDone.completed, 'pirate-capstone');
   assert.equal(op.status, 'failed', 'sinking pirate-break-blockade target fails cleanly');
 }
 {
-  // (3) pirate-first-prize captured then sold away from home (prizes cleared) fails cleanly.
-  const g = { faction: 'pirate', ship: { x: 0, z: 0 }, v2: { state: { prizes: [], pendingPrize: null } },
+  // (3) pirate-first-prize captured then sold away from home (or capture window expired with stale pendingPrize) fails cleanly.
+  const g = { faction: 'pirate', ship: { x: 0, z: 0 }, lastPrizeId: null,
+    v2: { state: { prizes: [], pendingPrize: null } },
     merchants: { live: new Map(), sunk: new Set(), looted: new Set(),
       spawn(spec) { this.live.set(spec.id, { m: spec, sinkT: null }); return spec.id; }, setSupportIntent() {} },
     say() {}, logEvent() {} };
   const rt = new CareerRuntime(g, createCareer('pirate', 'nassau')), op = rt.accept('nassau').operation, tgt = op.spawns[0].id;
+  g.v2.state.pendingPrize = { id: tgt, targetId: tgt }; // even if pendingPrize lingered after lastPrizeId expired
   g.merchants.looted.add(tgt); g.merchants.live.delete(tgt);
   rt.update(.1);
-  assert.equal(op.status, 'failed', 'disposing of pirate-first-prize away from home fails cleanly instead of soft-locking');
+  assert.equal(op.status, 'failed', 'expired capture window or non-home disposal fails cleanly instead of soft-locking');
 }
 {
   // (4) navy-local-patrol hostile gone with 0 operation swimmers and 0 rescued fails cleanly.
@@ -235,6 +240,14 @@ assert.equal(capstoneDone.completed, 'pirate-capstone');
   // And defeatCredit survives save validation.
   const reloaded = acceptCareer(JSON.parse(JSON.stringify(rt.career)), 'navy');
   assert.equal(reloaded.operation.metrics.defeatCredit.length, 3, 'defeatCredit persists across save boundary');
+}
+
+// Moored harbour-berth regression: accepting orders while moored close to the quay must succeed at every home.
+for (const home of HOME_CHOICES) {
+  const place = SERVICE_PLACES.find(p => p.id === home.id);
+  const berth = portBerths(place, SLOOP)[0];
+  const begunMoored = beginCareerOperation(createCareer(home.faction, home.id), home.id, berth.berth);
+  assert.equal(begunMoored.error, null, `${home.id}: accepting first operation from moored quay berth must succeed (${begunMoored.error})`);
 }
 
 const hooks = careerRuntimeHooks();

@@ -98,6 +98,22 @@ const ng = mockGame('navy', 'spithead');
 ng.v2.conduct({ id: 'merc-1', type: 'trader' }, true);
 assert.equal(ng.career.commission, 'revoked', 'sinking protected merchant revokes navy commission');
 
+// 4b. Naval boarding capture order (F4 re-review catch): looting a mission raider in navy-local-patrol
+// emits captive rescue BEFORE defeated() so operation completes instead of failing prematurely.
+{
+  const pat = mockGame('navy', 'spithead');
+  pat.career.completed = ['navy-first-passage'];
+  pat.careerOps.career = pat.career;
+  pat.merchants.swimmers = [];
+  const accepted = pat.careerOps.accept('spithead');
+  assert.equal(accepted.error, null);
+  const q = accepted.operation.spawns.find(s => s.role === 'hostile');
+  pat.merchants.looted.add(q.id);
+  pat.v2.loot({ ...q, crew: 3, stocks: { food: 2, water: 2, repair: 1 } });
+  assert.equal(pat.career.operation.status, 'completed', 'boarding mission raider completes navy-local-patrol instead of failing before captive release');
+  assert.ok(pat.career.completed.includes('navy-local-patrol'));
+}
+
 // 5. MooringLines geometry uses shipframe/hullDimensions cleanly for both quay and roadstead berths (F16, F18).
 const scene = new THREE.Scene(), lines = new MooringLines(scene);
 for (const [id, spec] of [['batavia', SLOOP], ['lisbon', GALLEON]]) {

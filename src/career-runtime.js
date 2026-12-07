@@ -3,6 +3,7 @@ import { acceptCareer, activeMission, recordCareerEvent, careerStatus } from './
 import { serviceAllowed, portAccess } from './port-policy.js';
 import { worldToLatLon, isLand, coastDistGame, dxWrap } from './earth.js';
 import { seaLeg } from './sea-clearance.js';
+import { seaDestination } from './searoute.js';
 import { ACTIVE_R } from './merchants.js';
 import { chooseReliefDestination, intentForRole, operationFailure, operationRadius,
   scenarioFor, validOperationOutcome } from './career-operation-rules.js';
@@ -39,7 +40,8 @@ export function beginCareerOperation(career, portId, origin, testWater = waterAt
   const destination = mission.id === 'navy-relief-cruise' ? chooseReliefDestination(state, origin) : null;
   if (mission.id === 'navy-relief-cruise' && !destination)
     return { career: state, operation: null, error: 'No admitted relief destination is available.' };
-  const berths = operationBerths(origin, specs.length, testWater, operationRadius(mission.id));
+  const safeOrigin = testWater === waterAt ? (seaDestination(origin.x, origin.z, 36) || origin) : origin;
+  const berths = operationBerths(safeOrigin, specs.length, testWater, operationRadius(mission.id));
   if (berths.length !== specs.length) return { career: state, operation: null, error: 'No safe water is available for this operation.' };
   const attempt = state.operation?.missionId === mission.id ? (state.operation.attempt || 1) + 1 : 1;
   const opId = `${mission.id}:${state.completed.length + 1}:${state.home}:${attempt}`;
@@ -57,7 +59,8 @@ const specFor = (op, id) => op.spawns.find(s => s.id === id);
 export class CareerRuntime {
   constructor(game, career) { this.game = game; this.career = acceptCareer(career, game?.faction); }
   accept(portId = this.game?.port?.haven?.id) {
-    const ship = this.game?.ship;
+    const pilot = this.game?.harbourPilot;
+    const ship = (pilot?.moored && (pilot.berth?.entry || pilot.berth?.departure)) || this.game?.ship;
     const begun = beginCareerOperation(this.career, portId, ship && { x: ship.x, z: ship.z });
     this.career = begun.career; if (!begun.error) this.spawnPending();
     return begun;
@@ -121,7 +124,7 @@ export class CareerRuntime {
     return {
       looted: layer?.looted,
       prizes: Array.isArray(v2State?.prizes) ? v2State.prizes : null,
-      pendingPrize: v2State?.pendingPrize || null,
+      pendingPrize: v2State?.pendingPrize && (this.game?.lastPrizeId === undefined || this.game.lastPrizeId === v2State.pendingPrize.id) ? v2State.pendingPrize : null,
       operationSwimmers: swimmers,
     };
   }

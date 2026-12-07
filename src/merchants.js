@@ -191,7 +191,7 @@ export const LOOK_T = 0.45;
 export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = null, laneYaw = null) {
   const base = TYPES[m.type] || TYPES.trader;
   const sailing = m.profile ? profileFor(m).sailing : base;
-  const spec = { ...base, ...sailing };
+  const spec = { ...base, ...sailing }, fleeTurn = TURN * Math.max(0.18, Math.min(1, speedMult));
   const wants = att || (spec.armed ? 'hunt' : 'flee');
   if (m.looted || m.type === 'derelict') {
     m.speed += (0 - m.speed) * Math.min(1, dt * 0.8); // strike sail, heave to
@@ -208,7 +208,7 @@ export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = 
       // the chase ends at the shoal line: she bears away and stands off
       const away = Math.atan2(-towardX, -towardZ);
       const err = wrapPi(away - m.yaw);
-      m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
+      m.yaw += Math.max(-fleeTurn * dt, Math.min(fleeTurn * dt, err));
       m.speed += (spec.cruise * speedMult - m.speed) * Math.min(1, dt * 0.5);
     } else if (hunts && (wants === 'rendezvous' || d < HUNT_R)) {
       // the corvette crowds sail TOWARD the black flag — but she fights
@@ -220,20 +220,20 @@ export function stepMerchant(m, px, pz, dt, speedMult = 1, shoal = false, att = 
       const close = d < (m.boardQuarry ? 22 : NAVY_STANDOFF);
       const station = m.boardQuarry && m.boardTarget && d < 160 ? boardingStation(m, m.boardTarget) : null;
       const err = wrapPi((station ? station.yaw : at + (close ? Math.PI / 2 : 0)) - m.yaw);
-      m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
+      m.yaw += Math.max(-fleeTurn * dt, Math.min(fleeTurn * dt, err));
       const want = station ? Math.min(spec.panic, station.speed) * Math.max(0, Math.cos(err))
         : m.boardQuarry && d < 90 ? 2.2 : close ? spec.cruise : spec.panic;
       m.speed += (want * speedMult - m.speed) * Math.min(1, dt * (station ? 2 : 0.5));
     } else if (wants === 'flee' && !m.routed && d < FLEE_R) {
       const away = Math.atan2(-towardX, -towardZ);
       const err = wrapPi(away - m.yaw);
-      m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
+      m.yaw += Math.max(-fleeTurn * dt, Math.min(fleeTurn * dt, err));
       m.speed += (spec.panic * speedMult - m.speed) * Math.min(1, dt * 0.5);
     } else if (m.routed && d < HUNT_R) {
       // beaten, she runs from the fight she started
       const away = Math.atan2(-towardX, -towardZ);
       const err = wrapPi(away - m.yaw);
-      m.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, err));
+      m.yaw += Math.max(-fleeTurn * dt, Math.min(fleeTurn * dt, err));
       m.speed += (spec.panic * speedMult - m.speed) * Math.min(1, dt * 0.5);
     } else {
       // nobody to mind: cruise, and gather onto the nearest trade lane

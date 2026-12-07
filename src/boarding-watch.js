@@ -6,8 +6,9 @@ import { npcCanBoard } from './encounters.js';
 
 const remaining = state => Math.max(0, GRAPPLE_SECONDS - state.elapsed).toFixed(1);
 const hullOf = (g, id, m) => g.merchants.targetHullOf?.(id) || targetHull(m);
-const attackAllowed = (g, target) => !g.v2?.canAttack || g.v2.canAttack(target, 'board');
-const isOperationTarget = (g, id) => !!g.career?.operation?.spawns?.some(s => s.id === id && s.role === 'target');
+const attackAllowed = (g, target) => !g.v2?.canAttack || g.v2.canAttack(target, 'board', false);
+const isOperationTarget = (g, id) => g.career?.operation?.status === 'active'
+  && !!g.career.operation.spawns?.some(s => s.id === id && ['target', 'flagship', 'hostile'].includes(s.role));
 
 function selectBoardable(g, ship, fallback, mayBoard) {
   const candidates = [];
@@ -15,7 +16,7 @@ function selectBoardable(g, ship, fallback, mayBoard) {
   const consider = (id, m, dist) => {
     if (!id || !m || seen.has(id) || m.looted || g.merchants?.looted?.has(id)) return;
     if (mayBoard && !mayBoard(m.type)) return;
-    if (!attackAllowed(g, m) || !alongside(ship, m, g.spec, hullOf(g, id, m))) return;
+    if (!alongside(ship, m, g.spec, hullOf(g, id, m)) || !attackAllowed(g, m)) return;
     seen.add(id);
     candidates.push({ id, m, dist: Number.isFinite(dist) ? dist : Math.hypot(dxWrap(ship.x, m.x), m.z - ship.z) });
   };

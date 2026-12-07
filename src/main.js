@@ -441,7 +441,7 @@ class Game {
     });
     addEventListener('wheel', (e) => {
       // the far stop clears a galleon's truck — the flag must be zoomable-to
-      this.cam.targetDist = Math.max(4, Math.min(60, this.cam.targetDist + e.deltaY * 0.01));
+      this.cam.targetDist = Math.max(4, Math.min(72, this.cam.targetDist + e.deltaY * 0.01));
     });
     this.setupTouch();
     addEventListener('resize', () => {
@@ -755,7 +755,7 @@ class Game {
         const d = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY);
-        this.cam.targetDist = Math.max(4, Math.min(60, this.cam.targetDist - (d - pinch) * 0.06));
+        this.cam.targetDist = Math.max(4, Math.min(72, this.cam.targetDist - (d - pinch) * 0.06));
         pinch = d;
       }
     }, { passive: false });
@@ -1308,7 +1308,7 @@ class Game {
   wreckShip(cause) {
     const ll = worldToLatLon(this.ship.x, this.ship.z);
     const port = nearestAdmittedPort(ll.lat,ll.lon,this.faction,this.career,'repair').haven;
-    this.v2.state.prizes=[];this.signals.cancel();
+    this.v2.state.prizes=[];this.v2.state.pendingPrize=null;this.lastPrizeId=null;this.signals.cancel();
     const sank = this.hullDef.name;
     const spoils = wreckSpoils(this.gold);
     const prizeHands = this.fleet.size() * PRIZE_CREW; // they row clear too
@@ -3011,10 +3011,10 @@ class Game {
     if (this.lastPrizeId) {
       const pose = this.merchants.poseOf(this.lastPrizeId);
       if (!pose) {
-        this.lastPrizeId = null;
+        this.lastPrizeId = null; if (this.v2) this.v2.state.pendingPrize = null;
       } else {
         const d = Math.hypot(pose.x - this.ship.x, pose.z - this.ship.z);
-        if (d > 60) this.lastPrizeId = null; // you sailed off — the window closes
+        if (d > 60) { this.lastPrizeId = null; if (this.v2) this.v2.state.pendingPrize = null; } // you sailed off — the window closes
         else if (canTakePrize(this.crew, this.fleet.size())) this.captureable = true;
         else this.prizeShorthanded = this.fleet.size() < FLEET_MAX;
       }
