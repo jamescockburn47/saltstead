@@ -92,11 +92,12 @@ export class VoyageV2 {
     const r=g.captaincy.report(),take=Object.fromEntries(Object.keys(offered).map(k=>[k,Math.min(offered[k],Math.max(0,r.capacity[k]-r.stores[k]))]));
     const claim=g.captaincy.claimLoot({id,available:offered,take});if(claim.ok){m.stocks=claim.remaining;this.event({type:'stores-secured',eventId:`secured:${id}`,targetId:id,amount:Object.values(take).reduce((a,b)=>a+b,0)});}
     this.research.wreck(m.legendOrigin);this.conduct(m,false,'coerciveSeizure');this.defeated(m,true);
+    if(g.faction==='navy'&&m.missionForce&&m.type==='raider'){const prisoners=Math.max(2,Math.min(4,m.crew||2));this.event({type:'crew-rescued',eventId:`prisoners:${id}`,count:prisoners,fromDanger:true,rescuedFrom:[{sourceId:id,count:prisoners}]});}
     this.state.pendingPrize={id,targetId:id,targetRole:profile.id==='supply-trader'?'supply':profile.id==='coaster'?'coaster':m.type,targetClass:profile.hullKey,targetFaction:m.type==='navy'?'navy':m.type==='raider'?'pirate':'merchant',capturedAtSea:true,afloat:true,offshoreDistance:g.coastDist,namedFlagship:!!m.namedFlagship};
   }
   captured(){if(this.state.pendingPrize){this.state.prizes.push(this.state.pendingPrize);this.state.pendingPrize=null;}}
-  sellPrizes(){const portId=this.g.port.haven.id;for(const prize of this.state.prizes)this.event({...prize,type:'prize-delivered',eventId:`delivered:${prize.id}`,portId});this.state.prizes=[];}
-  arrival(){this.applyResult(this.g.careerOps.arrive(this.g.port.haven.id));}
+  sellPrizes(){const portId=this.g.port.haven.id,prizes=this.state.prizes;this.state.prizes=[];for(const prize of prizes)this.event({...prize,type:'prize-delivered',eventId:`delivered:${prize.id}`,portId});this.g.careerOps?.update?.(0);}
+  arrival(){return this.applyResult(this.g.careerOps.arrive(this.g.port.haven.id));}
   signalContext(){return {daylight:solarState(this.g.t+this.g.dayStart).nightness<.5,visibility:Math.max(.08,1-this.g.gloom),innerTruce:truceAt(this.g.port?.haven.id,this.g.port?.dist),now:this.g.t};}
   update(dt){
     const g=this.g,active=!g.portui.open&&!g.adventure.active;

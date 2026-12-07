@@ -50,6 +50,10 @@ function acceptOperation(raw, validMissionIds) {
       cargo: Math.max(0, Number(raw.metrics?.cargo) || 0), cargoSourceId: String(raw.metrics?.cargoSourceId || '').slice(0, 80),
       rescued: Math.max(0, Math.floor(Number(raw.metrics?.rescued) || 0)),
       defeated: unique(raw.metrics?.defeated).filter(id => spawns.some(s => s.id === id)),
+      defeatCredit: Array.isArray(raw.metrics?.defeatCredit) ? raw.metrics.defeatCredit.slice(-16)
+        .filter(c => c && typeof c.id === 'string' && spawns.some(s => s.id === c.id))
+        .map(c => ({ id: c.id, contribution: clamp(Number(c.contribution) || 0, 0, 1),
+          commandedAssistance: c.commandedAssistance === true })) : [],
       losses: unique(raw.metrics?.losses).filter(id => spawns.some(s => s.id === id)),
       reported: unique(raw.metrics?.reported).filter(v => typeof v === 'string').slice(-16),
       last: point(raw.metrics?.last),

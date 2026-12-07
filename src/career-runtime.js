@@ -49,7 +49,7 @@ export function beginCareerOperation(career, portId, origin, testWater = waterAt
       missionForce: true, namedFlagship: role === 'flagship',
       ...(condition ? { condition: { ...condition } } : {}), ...berths[i] })),
     resolved: [], proofs: [], eventN: 0, metrics: { sailed: 0, hostileContact: false, cargo: 0,
-      cargoSourceId: '', rescued: 0, defeated: [], losses: [], reported: [], last: { x: origin.x, z: origin.z } } };
+      cargoSourceId: '', rescued: 0, defeated: [], defeatCredit: [], losses: [], reported: [], last: { x: origin.x, z: origin.z } } };
   return { career: state, operation: state.operation, error: null };
 }
 
@@ -113,6 +113,18 @@ export class CareerRuntime {
       && this.game?.assist?.get?.(assistant) === outcome.targetId
       && vessel?.sinkT == null && vessel?.m?.type === 'navy';
   }
+  failureContext(op) {
+    const layer = this.game?.merchants, v2State = this.game?.v2?.state;
+    const ids = new Set((op?.spawns || []).map(s => s.id));
+    const swimmers = Array.isArray(layer?.swimmers)
+      ? layer.swimmers.filter(s => s && !s.rescued && ids.has(s.sourceId)).length : null;
+    return {
+      looted: layer?.looted,
+      prizes: Array.isArray(v2State?.prizes) ? v2State.prizes : null,
+      pendingPrize: v2State?.pendingPrize || null,
+      operationSwimmers: swimmers,
+    };
+  }
   fail(reason) {
     const op = this.career.operation; if (!op || op.status !== 'active') return null;
     op.status = 'failed'; op.failureReason = reason; this.retireContacts(op);
@@ -145,18 +157,31 @@ export class CareerRuntime {
     if (outcome.type === 'stores-secured') {
       metrics.cargo += Math.max(0, Number(outcome.amount) || 0); metrics.cargoSourceId = subject;
       op.proofs = [...op.proofs, { type: 'stores-secured', subject }].slice(-16);
-      return { career: this.career, completed: null, operation: op, error: null };
+      const failed = operationFailure(this.career, op, this.game?.merchants?.sunk, this.failureContext(op));
+      return failed ? this.fail(failed) : { career: this.career, completed: null, operation: op, error: null };
     }
     if (outcome.type === 'crew-rescued') metrics.rescued += Math.max(0, Math.floor(outcome.count || 0));
-    if (outcome.type === 'hostile-defeated' && !metrics.defeated.includes(subject)) metrics.defeated.push(subject);
+    if (outcome.type === 'hostile-defeated') {
+      if (!metrics.defeated.includes(subject)) metrics.defeated.push(subject);
+      metrics.defeatCredit = Array.isArray(metrics.defeatCredit) ? metrics.defeatCredit : [];
+      if (!metrics.defeatCredit.some(c => c.id === subject)) {
+        metrics.defeatCredit.push({ id: subject,
+          contribution: Math.max(0, Math.min(1, Number(outcome.contribution) || 0)),
+          commandedAssistance: outcome.commandedAssistance === true });
+      }
+    }
     if (subject && ['prize-delivered', 'hostile-defeated'].includes(outcome.type) && !op.resolved.includes(subject)) op.resolved.push(subject);
     let result;
-    if (op.missionId === 'navy-capstone' && outcome.type === 'hostile-defeated' && metrics.defeated.length >= 3)
+    if (op.missionId === 'navy-capstone' && outcome.type === 'hostile-defeated' && metrics.defeated.length >= 3) {
+      const credits = metrics.defeatCredit || [];
+      const avgContribution = credits.length
+        ? credits.reduce((sum, c) => sum + c.contribution, 0) / credits.length : (Number(outcome.contribution) || 0);
+      const anyCommanded = credits.some(c => c.commandedAssistance);
       result = this.emit({ type: 'squadron-defeated', targetIds: metrics.defeated, namedFlagship: metrics.defeated.some(id => specFor(op, id)?.role === 'flagship'),
         targetFaction: 'pirate', hostilesDefeated: metrics.defeated.length,
-        playerContribution: outcome.contribution, commandedAssistance: outcome.commandedAssistance });
-    else result = this.emit(outcome);
-    const failed = !result.completed && operationFailure(this.career, op, this.game?.merchants?.sunk);
+        playerContribution: avgContribution, commandedAssistance: anyCommanded });
+    } else result = this.emit(outcome);
+    const failed = !result.completed && operationFailure(this.career, op, this.game?.merchants?.sunk, this.failureContext(op));
     return failed ? { ...result, ...this.fail(failed) } : result;
   }
   event(outcome) { return this.report(outcome); }
@@ -223,7 +248,7 @@ export class CareerRuntime {
       if (live && ['hostile', 'blockader', 'guard', 'flagship'].includes(spec.role)
         && Math.hypot(dxWrap(ship.x, live.x), ship.z - live.z) <= 650) m.hostileContact = true;
     }
-    const failed = operationFailure(this.career, op, layer?.sunk); if (failed) this.fail(failed);
+    const failed = operationFailure(this.career, op, layer?.sunk, this.failureContext(op)); if (failed) this.fail(failed);
     return this.objective();
   }
   abandon() {

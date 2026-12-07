@@ -65,23 +65,42 @@ export function validOperationOutcome(op, event) {
   }
 }
 
-export function operationFailure(career, op, sunk = new Set()) {
+export function operationFailure(career, op, sunk = new Set(), ctx = {}) {
   const progress = new Set(career.progress[op.missionId] || []);
+  const looted = ctx?.looted instanceof Set ? ctx.looted : new Set();
   const allGone = wanted => { const ships = op.spawns.filter(s => wanted.includes(s.role));
     return ships.length > 0 && ships.every(s => op.resolved.includes(s.id) || sunk.has(s.id)); };
   const allSunk = wanted => { const ships = op.spawns.filter(s => wanted.includes(s.role));
     return ships.length > 0 && ships.every(s => sunk.has(s.id)); };
+  const allUnavailable = wanted => { const ships = op.spawns.filter(s => wanted.includes(s.role));
+    return ships.length > 0 && ships.every(s => op.resolved.includes(s.id) || sunk.has(s.id) || looted.has(s.id)); };
   if (['navy-first-passage', 'navy-convoy-command', 'navy-capstone'].includes(op.missionId)
     && op.metrics.losses.length) return 'A protected operation ship was lost.';
-  if (['pirate-first-prize', 'pirate-haven-stores', 'pirate-bluewater-prize', 'pirate-capstone'].includes(op.missionId)
+  if (['pirate-first-prize', 'pirate-haven-stores', 'pirate-bluewater-prize', 'pirate-break-blockade', 'pirate-capstone'].includes(op.missionId)
     && allSunk(['target', 'flagship'])) return 'The required prize or stores vessel was lost.';
+  if (op.missionId === 'pirate-haven-stores' && allUnavailable(['target']) && (op.metrics?.cargo || 0) < 4)
+    return 'The supply vessel was lost or yielded insufficient stores for the haven.';
+  if (op.missionId === 'pirate-break-blockade' && allUnavailable(['target']) && (op.metrics?.cargo || 0) < 12)
+    return 'The blockade supply ship was lost before sufficient stores were secured.';
+  if (['pirate-first-prize', 'pirate-bluewater-prize', 'pirate-capstone'].includes(op.missionId) && Array.isArray(ctx?.prizes)) {
+    const subjects = op.spawns.filter(s => ['target', 'flagship'].includes(s.role));
+    const held = new Set([...ctx.prizes.map(p => p?.targetId || p?.id), ctx.pendingPrize?.targetId || ctx.pendingPrize?.id].filter(Boolean));
+    if (subjects.length > 0 && subjects.every(s => sunk.has(s.id) || looted.has(s.id)) && !subjects.some(s => held.has(s.id)))
+      return 'The required prize vessel was lost or disposed of away from home.';
+  }
   if (op.missionId === 'navy-local-patrol' && !progress.has('lawful-quarry') && allGone(['hostile']))
     return 'The lawful quarry was lost before your command made a material contribution.';
+  if (op.missionId === 'navy-local-patrol' && progress.has('lawful-quarry') && !progress.has('survivors')
+    && allUnavailable(['hostile']) && (op.metrics?.rescued || 0) < 2 && ctx?.operationSwimmers === 0)
+    return 'No surviving crew from the operation remained to recover.';
   if (op.missionId === 'navy-relief-cruise' && !progress.has('physical-transfer') && allGone(['responder']))
     return 'The commissioned storeship was lost before the transfer.';
   if (op.missionId === 'navy-convoy-command' && !progress.has('attack-broken') && allGone(['hostile']))
     return 'The attacking force was lost before your command made a material contribution.';
   if (op.missionId === 'navy-capstone' && !progress.has('squadron-broken')
     && allGone(['hostile', 'flagship'])) return 'The squadron was lost before your command broke it.';
+  if (op.missionId === 'navy-capstone' && progress.has('squadron-broken') && !progress.has('people-home')
+    && allUnavailable(['hostile', 'flagship']) && (op.metrics?.rescued || 0) < 1 && ctx?.operationSwimmers === 0)
+    return 'No surviving crew from the broken squadron remained to recover.';
   return '';
 }

@@ -1249,7 +1249,7 @@ class Game {
   putIn(arrived = false) {
     if (!arrived && this.harbourPilot) return this.harbourPilot.request();
     if (!this.v2.service('provisions')) return;
-    this.v2.arrival();
+    const arrivalResult = this.v2.arrival();
     document.getElementById('portashore').hidden = !TOWNS[this.port.haven.id];
     this.portui.show(this.port.haven);
     this.refreshPort();
@@ -1278,6 +1278,7 @@ class Game {
       this.refreshPort();
       this.persist();
     }
+    if (!settled.length && (arrivalResult?.completed || arrivalResult?.progress?.length || arrivalResult?.operation?.status === 'failed')) { this.refreshPort(); this.persist(); }
     return starterSave;
   }
 

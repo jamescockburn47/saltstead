@@ -165,6 +165,78 @@ const capstoneDone = capstone.report({ type: 'prize-delivered', targetId: flagsh
   namedFlagship: true, targetFaction: 'navy', capturedAtSea: true, afloat: true });
 assert.equal(capstoneDone.completed, 'pirate-capstone');
 
+// F4 regression checks: four career soft-lock paths must fail explicitly instead of stranding the player.
+{
+  // (1) pirate-haven-stores looted with full lockers (< 4 units secured) fails cleanly once target is looted.
+  const g = { faction: 'pirate', ship: { x: 0, z: 0 }, merchants: { live: new Map(), sunk: new Set(), looted: new Set(),
+    spawn(spec) { this.live.set(spec.id, { m: spec, sinkT: null }); return spec.id; }, setSupportIntent() {} },
+    say() {}, logEvent() {} };
+  const c = acceptCareer({ ...createCareer('pirate', 'nassau'), completed: ['pirate-first-prize'] }, 'pirate');
+  const rt = new CareerRuntime(g, c), op = rt.accept('nassau').operation, tgt = op.spawns[0].id;
+  g.merchants.looted.add(tgt);
+  const res = rt.report({ type: 'stores-secured', targetId: tgt, amount: 0 });
+  assert.equal(res.operation.status, 'failed', 'full-locker 0-store loot cannot soft-lock pirate-haven-stores');
+}
+{
+  // (2) pirate-break-blockade target sunk fails explicitly.
+  const g = { faction: 'pirate', ship: { x: 0, z: 0 }, merchants: { live: new Map(), sunk: new Set(), looted: new Set(),
+    spawn(spec) { this.live.set(spec.id, { m: spec, sinkT: null }); return spec.id; }, setSupportIntent() {} },
+    say() {}, logEvent() {} };
+  const c = acceptCareer({ ...createCareer('pirate', 'nassau'), completed: ['pirate-first-prize', 'pirate-haven-stores', 'pirate-bluewater-prize'] }, 'pirate');
+  const rt = new CareerRuntime(g, c), op = rt.accept('nassau').operation, tgt = op.spawns.find(s => s.role === 'target').id;
+  g.merchants.sunk.add(tgt); g.merchants.live.delete(tgt); rt.update(.1);
+  assert.equal(op.status, 'failed', 'sinking pirate-break-blockade target fails cleanly');
+}
+{
+  // (3) pirate-first-prize captured then sold away from home (prizes cleared) fails cleanly.
+  const g = { faction: 'pirate', ship: { x: 0, z: 0 }, v2: { state: { prizes: [], pendingPrize: null } },
+    merchants: { live: new Map(), sunk: new Set(), looted: new Set(),
+      spawn(spec) { this.live.set(spec.id, { m: spec, sinkT: null }); return spec.id; }, setSupportIntent() {} },
+    say() {}, logEvent() {} };
+  const rt = new CareerRuntime(g, createCareer('pirate', 'nassau')), op = rt.accept('nassau').operation, tgt = op.spawns[0].id;
+  g.merchants.looted.add(tgt); g.merchants.live.delete(tgt);
+  rt.update(.1);
+  assert.equal(op.status, 'failed', 'disposing of pirate-first-prize away from home fails cleanly instead of soft-locking');
+}
+{
+  // (4) navy-local-patrol hostile gone with 0 operation swimmers and 0 rescued fails cleanly.
+  const g = navyGame(); g.merchants.swimmers = []; g.merchants.looted = new Set();
+  const rt = new CareerRuntime(g, navyCareerAt(['navy-first-passage'])), op = rt.accept('spithead').operation;
+  const q = op.spawns.find(s => s.role === 'hostile');
+  rt.report({ type: 'hostile-defeated', targetId: q.id, targetFaction: 'pirate', lawful: true, contribution: 1 });
+  g.merchants.looted.add(q.id); g.merchants.live.delete(q.id);
+  rt.update(.1);
+  assert.equal(op.status, 'failed', 'navy-local-patrol with zero survivors left cannot soft-lock');
+}
+
+// F8 regression checks: navy-capstone squadron attribution is kill-order independent.
+{
+  // Free-win counterexample: allies sink flagship + 2nd raider (0), player gets 0.25 on 3rd -> avg 0.083 < 0.25 -> rejected & failed.
+  const g = navyGame();
+  const rt = new CareerRuntime(g, navyCareerAt(['navy-first-passage', 'navy-local-patrol', 'navy-relief-cruise', 'navy-convoy-command']));
+  const op = rt.accept('spithead').operation;
+  const hostiles = op.spawns.filter(s => ['flagship', 'hostile'].includes(s.role));
+  rt.report({ type: 'hostile-defeated', targetId: hostiles[0].id, targetFaction: 'pirate', lawful: true, contribution: 0, namedFlagship: true });
+  rt.report({ type: 'hostile-defeated', targetId: hostiles[1].id, targetFaction: 'pirate', lawful: true, contribution: 0 });
+  const r3 = rt.report({ type: 'hostile-defeated', targetId: hostiles[2].id, targetFaction: 'pirate', lawful: true, contribution: 0.25 });
+  assert.equal(r3.operation.status, 'failed', 'allies killing 2/3 hulls + tiny 3rd hit cannot free-win navy-capstone');
+}
+{
+  // False-negative counterexample: player solo-sinks flagship + 2nd raider (1.0 each), ally finishes 3rd (0) -> avg 0.667 >= 0.25 -> squadron-broken earned!
+  const g = navyGame();
+  const rt = new CareerRuntime(g, navyCareerAt(['navy-first-passage', 'navy-local-patrol', 'navy-relief-cruise', 'navy-convoy-command']));
+  const op = rt.accept('spithead').operation;
+  const hostiles = op.spawns.filter(s => ['flagship', 'hostile'].includes(s.role));
+  rt.report({ type: 'hostile-defeated', targetId: hostiles[0].id, targetFaction: 'pirate', lawful: true, contribution: 1, namedFlagship: true });
+  rt.report({ type: 'hostile-defeated', targetId: hostiles[1].id, targetFaction: 'pirate', lawful: true, contribution: 1 });
+  const r3 = rt.report({ type: 'hostile-defeated', targetId: hostiles[2].id, targetFaction: 'pirate', lawful: true, contribution: 0 });
+  assert.deepEqual(r3.progress, ['squadron-broken'], 'player soloing 2/3 hulls earns squadron-broken even if ally finishes 3rd');
+  assert.equal(r3.operation.status, 'active');
+  // And defeatCredit survives save validation.
+  const reloaded = acceptCareer(JSON.parse(JSON.stringify(rt.career)), 'navy');
+  assert.equal(reloaded.operation.metrics.defeatCredit.length, 3, 'defeatCredit persists across save boundary');
+}
+
 const hooks = careerRuntimeHooks();
 for (const key of ['accept', 'actions', 'report', 'arrive', 'update', 'intent', 'savedCareer', 'savedOperation']) assert.ok(hooks[key]);
 for (const file of ['src/career-runtime.js']) {
