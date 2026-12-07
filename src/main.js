@@ -1,4 +1,4 @@
-import { nearestAdmittedPort } from './port-policy.js';
+import { nearestAdmittedPort, prizeServiceFor } from './port-policy.js';
 import { deckCameraDistance, frameNewHull } from './ship-camera.js';
 import { ambientHunterProfile, npcBroadside, applyNpcShot, applyNpcShotToMerchant } from './sea-engagements.js';
 import { profileFor } from './traffic-profile.js';
@@ -805,12 +805,12 @@ class Game {
 
   refreshPort() {
     this.portui.refresh(this.gold, this.crew, this.fleet.size(), this.hull,
-      this.hullId, this.port.haven, this.story, this.starter, id=>this.hullAccess(id));
+      this.hullId, this.port.haven, this.story, this.starter, id=>this.hullAccess(id), !this.v2 || this.v2.service(prizeServiceFor(this.faction), false));
     this.v2?.victualling.refresh();
   }
 
   sellPrizes() {
-    if (!this.v2.service(this.faction === 'navy' ? 'prize-court' : 'fence')) return;
+    if (!this.v2.service(prizeServiceFor(this.faction))) return;
     const n = this.fleet.size();
     if (!n) return;
     const rate = fenceRate(this.port.haven);
@@ -3002,7 +3002,7 @@ class Game {
     const prize = this.merchants.nearestPrize(this.ship.x, this.ship.z,
       (type) => canBoardType(type, this.faction));
     const boardingHunter = this.merchants.nearestHostile(this.ship.x, this.ship.z, this.fac.hostileType);
-    if (updateGrapples(this, dt, prize, boardingHunter, this.legendFx.dutchman, gait)) return;
+    if (updateGrapples(this, dt, prize, boardingHunter, this.legendFx.dutchman, gait, (type) => canBoardType(type, this.faction))) return;
 
     // the capture window: a freshly stripped hull still alongside + spare hands
     this.captureable = false;

@@ -1,16 +1,43 @@
 // Sea-side orchestration; only a completed contact timer enters the deck scene.
 import { alongside, targetHull, stepGrapple, grappleSide, GRAPPLE_SECONDS } from './boarding-approach.js';
+import { dxWrap } from './earth.js';
 import { TYPES } from './merchants.js';
 import { npcCanBoard } from './encounters.js';
 
 const remaining = state => Math.max(0, GRAPPLE_SECONDS - state.elapsed).toFixed(1);
 const hullOf = (g, id, m) => g.merchants.targetHullOf?.(id) || targetHull(m);
 const attackAllowed = (g, target) => !g.v2?.canAttack || g.v2.canAttack(target, 'board');
-export function updateGrapples(g, dt, prize, hostile, ghost, gait) {
+const isOperationTarget = (g, id) => !!g.career?.operation?.spawns?.some(s => s.id === id && s.role === 'target');
+
+function selectBoardable(g, ship, fallback, mayBoard) {
+  const candidates = [];
+  const seen = new Set();
+  const consider = (id, m, dist) => {
+    if (!id || !m || seen.has(id) || m.looted || g.merchants?.looted?.has(id)) return;
+    if (mayBoard && !mayBoard(m.type)) return;
+    if (!attackAllowed(g, m) || !alongside(ship, m, g.spec, hullOf(g, id, m))) return;
+    seen.add(id);
+    candidates.push({ id, m, dist: Number.isFinite(dist) ? dist : Math.hypot(dxWrap(ship.x, m.x), m.z - ship.z) });
+  };
+  if (g.merchants?.live) {
+    for (const [id, e] of g.merchants.live) {
+      if (e.sinkT !== null) continue;
+      consider(id, e.m);
+    }
+  }
+  if (fallback) consider(fallback.id, fallback.m, fallback.dist);
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => {
+    const prio = c => (g.boardAttempt?.id === c.id ? 0 : isOperationTarget(g, c.id) ? 1 : 2);
+    return prio(a) - prio(b) || a.dist - b.dist;
+  });
+  return candidates[0];
+}
+
+export function updateGrapples(g, dt, prize, hostile, ghost, gait, mayBoard = null) {
   const ship = { ...g.ship, speed: g.ship.speed * gait };
-  g.boardable = prize && attackAllowed(g, prize.m)
-    && alongside(ship, prize.m, g.spec, hullOf(g, prize.id, prize.m)) ? prize : null;
-  g.dutchmanBoardable = !!(ghost && !g.dutchmanTaken && alongside(ship, ghost, g.spec, {length: ghost.length || 25, beam: ghost.beam || 7}));
+  g.boardable = selectBoardable(g, ship, prize, mayBoard);
+  g.dutchmanBoardable = !!(ghost && !g.dutchmanTaken && alongside(ship, ghost, g.spec, { length: ghost.length || 25, beam: ghost.beam || 7 }));
   g.grappleHint = '';
   if (g.boardAttempt) {
     const id = g.boardAttempt.id;
@@ -25,7 +52,7 @@ export function updateGrapples(g, dt, prize, hostile, ghost, gait) {
       if (id === 'flying-dutchman') g.boardDutchman(true);
       else {
         const e = g.merchants.live.get(id);
-        if (e && e.sinkT === null) { g.boardable = {id, m: e.m, dist: 0}; g.boardPrize(false, true); }
+        if (e && e.sinkT === null) { g.boardable = { id, m: e.m, dist: 0 }; g.boardPrize(false, true); }
       }
     } else g.grappleHint = `GRAPPLES OUT — hold alongside ${remaining(g.boardAttempt)} s · either ship can break away`;
   }

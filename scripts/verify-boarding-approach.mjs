@@ -114,6 +114,27 @@ for (const change of [{x: 40}, {yaw: .6}, {speed: 4}]) for (const hostile of [fa
   for (let i = 0; i < 100; i++) updateGrapples(g, .05, null, null, ghost, 1);
   assert.deepEqual(calls, [{ghost: true, ready: true}], 'ghost ship also waits for the sea-side timer');
 }
+// F3 regression check: closer non-alongside ship may not shadow an alongside mission target.
+{
+  const targetId = 'pirate-first-prize:1:port-royal:1:target:0';
+  const missionCoaster = { x: 10, z: 0, yaw: 0, speed: 1, type: 'trader' };
+  const closerEscort = { x: 0, z: 9, yaw: Math.PI / 2, speed: 3, type: 'navy' };
+  const { g } = game();
+  g.spec = CUTTER;
+  g.career = { operation: { spawns: [{ id: targetId, role: 'target' }] } };
+  g.merchants.live = new Map([
+    ['esc-1', { m: closerEscort, sinkT: null }],
+    [targetId, { m: missionCoaster, sinkT: null }],
+  ]);
+  // nearestPrize would pass closerEscort (9 m) ahead of missionCoaster (10 m abeam).
+  updateGrapples(g, .05, { id: 'esc-1', m: closerEscort, dist: 9 }, null, null, 1, () => true);
+  assert.equal(g.boardable?.id, targetId, 'closer non-alongside ship must not shadow alongside mission coaster');
+  // Even when a second ship is also alongside slightly closer, active career target wins priority.
+  const alongsideOther = { x: -8.5, z: 0, yaw: 0, speed: 1, type: 'trader' };
+  g.merchants.live.set('ambient-1', { m: alongsideOther, sinkT: null });
+  updateGrapples(g, .05, { id: 'ambient-1', m: alongsideOther, dist: 8.5 }, null, null, 1, () => true);
+  assert.equal(g.boardable?.id, targetId, 'active career operation target has priority among alongside hulls');
+}
 
 // Exercise the real pursuit integrator, including turning, acceleration and
 // coastline checks. The inadequate fore-error-only controller stalls 72 m away

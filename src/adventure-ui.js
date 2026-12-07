@@ -10,6 +10,7 @@ import { storyModifiers, storyHaven } from './story.js';
 import { departureQuote, enduranceMinutes, DEPARTURE_SECONDS } from './victualling-ui.js';
 import { starterCredit } from './starter.js';
 import { createCombatPrompt } from './combat-prompts.js';
+import { PORT_SERVICES, prizeServiceFor } from './port-policy.js';
 
 export class AdventureUI {
   constructor(controller) {
@@ -72,17 +73,20 @@ export class AdventureUI {
   service(service) {
     const c = this.c, g = c.game, town = c.layout, actions = [];
     const again = () => this.service(service);
-    const allowed = kind => !g.v2?.service || g.v2.service(kind);
+    const allowed = (kind, announce = false) => !g.v2?.service || g.v2.service(kind, announce);
+    const prizeService = prizeServiceFor(g.faction);
     let copy = `${g.gold} doubloons · ${g.crew}/${g.hullDef.berths} crew`;
     if (service.id === 'tender') { c.leave(); return; }
     if (service.id === 'market') {
-      const cargoAllowed = allowed('cargo');
+      const buyAllowed = allowed(PORT_SERVICES.buy), sellAllowed = allowed(PORT_SERVICES.sell);
       copy += ` · Hold ${Object.values(g.cargo).reduce((a, b) => a + b, 0)}/24 crates. Export: ${town.export}.`;
       for (const good of GOODS) for (const buying of [true, false]) {
+        const svc = buying ? PORT_SERVICES.buy : PORT_SERVICES.sell;
+        const canTrade = buying ? buyAllowed : sellAllowed;
         const price = priceAt(town.id, good)[buying ? 'buy' : 'sell'];
         actions.push({ label: `${buying ? 'Buy' : 'Sell'} ${good} · ${price} gold (${g.cargo[good]} aboard)`,
-          disabled: !cargoAllowed || !voyageTrade(g.gold, g.cargo, town.id, good, buying, g.portVoyage), run: async () => {
-            if (!allowed('cargo')) return;
+          disabled: !canTrade || !voyageTrade(g.gold, g.cargo, town.id, good, buying, g.portVoyage), run: async () => {
+            if (!allowed(svc, true)) return;
             const result = voyageTrade(g.gold, g.cargo, town.id, good, buying, g.portVoyage);
             if (result) { Object.assign(g, result); await g.persist(); } again();
           } });
@@ -99,29 +103,30 @@ export class AdventureUI {
           g.say(result.message,7);await g.persist();again();
         }});
       copy += ` · ${crewRank(g.crewExperience)} crew. Experience is earned in boarding victories and legend proofs; new recruits begin green. · ${town.rumour}`;
-      actions.push({ label: `Recruit a sailor · ${HAND_COST} gold`, disabled: !allowed('crew') || g.gold < HAND_COST || g.crew >= g.hullDef.berths,
-        run: async () => { if (!allowed('crew')) return; g.hireHand(); await g.persist(); again(); } });
-      actions.push({ label: 'Buy the watch supper · 12 gold · restore morale', disabled: !allowed('crew') || g.gold < 12 || g.morale >= 1,
-        run: async () => { if (!allowed('crew')) return; if (g.gold >= 12) { g.gold -= 12; g.morale = Math.min(1, g.morale + 0.2); await g.persist(); } again(); } });
+      actions.push({ label: `Recruit a sailor · ${HAND_COST} gold`, disabled: !allowed(PORT_SERVICES.hire) || g.gold < HAND_COST || g.crew >= g.hullDef.berths,
+        run: async () => { if (!allowed(PORT_SERVICES.hire, true)) return; g.hireHand(); await g.persist(); again(); } });
+      actions.push({ label: 'Buy the watch supper · 12 gold · restore morale', disabled: !allowed(PORT_SERVICES.hire) || g.gold < 12 || g.morale >= 1,
+        run: async () => { if (!allowed(PORT_SERVICES.hire, true)) return; if (g.gold >= 12) { g.gold -= 12; g.morale = Math.min(1, g.morale + 0.2); await g.persist(); } again(); } });
     }
     if (service.id === 'yard') {
       const bill = Math.ceil(repairCost(g.hull) * storyModifiers(g.story).repairCost), next = nextHull(g.hullId);
-      actions.push({ label: `Repair hull and rig · ${bill} gold`, disabled: !allowed('repair') || bill === 0 || g.gold < bill,
-        run: async () => { if (!allowed('repair')) return; g.repairShip(); await g.persist(); again(); } });
-      actions.push({ label: 'Sell captured prize ships', disabled: !allowed('shipwright') || !g.fleet.size(),
-        run: async () => { if (!allowed('shipwright')) return; g.sellPrizes(); await g.persist(); again(); } });
+      actions.push({ label: `Repair hull and rig · ${bill} gold`, disabled: !allowed(PORT_SERVICES.repair) || bill === 0 || g.gold < bill,
+        run: async () => { if (!allowed(PORT_SERVICES.repair, true)) return; g.repairShip(); await g.persist(); again(); } });
+      actions.push({ label: allowed(prizeService) ? 'Sell captured prize ships' : 'Sell captured prize ships · return to a friendly port',
+        disabled: !allowed(prizeService) || !g.fleet.size(),
+        run: async () => { if (!allowed(prizeService, true)) return; g.sellPrizes(); await g.persist(); again(); } });
       if (next) {
         const access = g.hullAccess(next.id);
         const credit = starterCredit(g.starter, g.hullId), price = Math.max(0, next.price - credit);
         actions.push({ label: access.allowed ? `Build ${next.name} · ${price} gold${credit ? ' · earned credit applied' : ''}` : `${next.name}: ${access.reason}`,
-          disabled: !allowed('shipwright') || g.gold < price || !access.allowed,
-          run: async () => { if (!allowed('shipwright')) return; g.buyShip(); document.getElementById('briefing').style.display = 'none'; await g.persist(); again(); } });
+          disabled: !allowed(PORT_SERVICES.shipwright) || g.gold < price || !access.allowed,
+          run: async () => { if (!allowed(PORT_SERVICES.shipwright, true)) return; g.buyShip(); document.getElementById('briefing').style.display = 'none'; await g.persist(); again(); } });
       }
     }
     if (service.id === 'inn') {
       copy = `Rest and save your voyage here, free of charge. Death returns your ship, crew, cargo and gold to this point. Current checkpoint: ${g.checkpointName}.`;
-      actions.push({ label: 'Rest & save checkpoint', disabled: !allowed('lodging'), run: async () => {
-        if (!allowed('lodging')) return;
+      actions.push({ label: 'Rest & save checkpoint', disabled: !allowed(PORT_SERVICES.shore), run: async () => {
+        if (!allowed(PORT_SERVICES.shore, true)) return;
         const old = g.checkpoint, oldName = g.checkpointName;
         g.checkpoint = g.snapshot(); g.checkpointName = `${town.name} · Harbour Inn`;
         try { await g.persist(); }
@@ -137,8 +142,8 @@ export class AdventureUI {
         : ' The shipwrights honour the Broken Atlas: two proofs restore a regional chapter. Three chapters open the final offering.';
       actions.push({ label: 'Return aboard & open the Broken Atlas journal · F2', run: () => { c.leave(); g.storyUI.show(); } });
     }
-    const voyageAllowed = service.id === 'market' ? allowed('cargo')
-      : service.id === 'notice' ? allowed('commission') : true;
+    const voyageAllowed = service.id === 'market' ? (allowed(PORT_SERVICES.buy) || allowed(PORT_SERVICES.sell))
+      : service.id === 'notice' ? allowed(PORT_SERVICES.shore) : true;
     if (voyageAllowed) copy += voyageServices(this, service, actions);
     else copy += ' Service refused under the port’s terms.';
     actions.push({ label: 'Back to the street', run: () => this.close() });

@@ -31,28 +31,31 @@ export async function closeAndGrapple(page) {
       } else if (crippled && distance < 160) {
         Object.assign(driver, g.ship);
         const order = boardingStation(driver, { ...m, hullSpec: entry.spec });
-        if (driver.boardAligned && distance < 15) driver.finalMatch = true;
-        if (driver.finalMatch && distance > 30) driver.finalMatch = false;
-        heading = driver.finalMatch ? m.yaw : driver.boardAligned ? order.yaw : windSafe(order.yaw);
-        wantedSpeed = driver.finalMatch ? m.speed : driver.boardAligned ? order.speed : Infinity;
-        phase = driver.finalMatch ? 'alongside' : driver.boardAligned ? 'match' : 'station';
+        const matched = g.boardable?.id === id;
+        heading = matched ? m.yaw : driver.boardAligned ? order.yaw : windSafe(order.yaw);
+        wantedSpeed = matched ? m.speed : driver.boardAligned ? order.speed : Infinity;
+        phase = matched ? 'alongside' : driver.boardAligned ? 'match' : 'station';
       }
       const err = wrapAngle(heading - g.ship.yaw);
       g.keys.delete('KeyA'); g.keys.delete('KeyD');
       if (Math.abs(err) > .02) g.keys.add(err > 0 ? 'KeyD' : 'KeyA');
       let trim = optimalTrim(wrapAngle(g.ship.yaw - g.wind.from));
+      let bestSailSpeed = 0;
       if (Number.isFinite(wantedSpeed)) {
         let best = Infinity;
         for (let n = 0; n <= 100; n++) {
-          const speed = speedTarget(sailPower(g.ship.yaw, g.wind.from, n / 100), g.wind.speed, g.spec.maxSpeed * g.fac.speedMult);
-          const error = Math.abs(speed * (g.lastGait || 1) - wantedSpeed);
+          const speed = speedTarget(sailPower(g.ship.yaw, g.wind.from, n / 100), g.wind.speed, g.spec.maxSpeed * g.fac.speedMult) * (g.lastGait || 1);
+          bestSailSpeed = Math.max(bestSailSpeed, speed);
+          const error = Math.abs(speed - wantedSpeed);
           if (error < best) { best = error; trim = n / 100; }
         }
       }
       g.keys.delete('KeyW'); g.keys.delete('KeyS');
       if (Math.abs(trim - g.ship.trim) > .015) g.keys.add(trim < g.ship.trim ? 'KeyW' : 'KeyS');
-      if (crippled && phase !== 'alongside' && !g.oars) g.toggleOars();
-      if (phase === 'alongside' && g.oars) g.toggleOars();
+      const inIrons = Math.abs(wrapAngle(g.ship.yaw - g.wind.from)) < 0.85 || Math.abs(wrapAngle(heading - g.wind.from)) < 0.85;
+      const needsOars = crippled && (inIrons || (Number.isFinite(wantedSpeed) && wantedSpeed > 0.4 && bestSailSpeed < wantedSpeed * 0.85) || phase !== 'alongside');
+      if (needsOars && !g.oars) g.toggleOars();
+      if (!needsOars && g.oars) g.toggleOars();
       if (!crippled && distance < 95) {
         const previousCool = g.gunCool, previousSeed = g.shotSeed;
         g.fireGuns();
@@ -77,7 +80,7 @@ export async function closeAndGrapple(page) {
 
 export async function fightPrize(page) {
   await page.locator('button::-p-text(Fight)').click();
-  await page.waitForFunction(()=>saltstead.adventure.ready && saltstead.adventure.ui.panel.hidden);
+  await page.waitForFunction(() => saltstead.adventure.ready && saltstead.adventure.ui.panel.hidden);
   return page.evaluate(() => {
     const g = saltstead, a = g.adventure;
     for (let i = 0; i < 10000 && a.battle.status === 'fighting'; i++) {

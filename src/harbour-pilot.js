@@ -196,8 +196,10 @@ export class HarbourPilot {
     }
     if (this.moored) { next = this.held; speed = 0; }
     else if (this.phase === 'blocked') {
-      next = from; speed = 0;
       if (!this.cooldown) this.recover(from, false);
+      Object.assign(g.ship, from, { speed: 0 });
+      this.lastApplied = poseOf(g.ship);
+      return;
     } else if (this.phase === 'recovering') {
       const step = stepRecovery(from, this.plan, dt, g.spec, g.captaincy.report().crew.effectiveCrew);
       next = step.pose; speed = step.speed; this.plan = step.state;

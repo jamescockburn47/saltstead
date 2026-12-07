@@ -30,7 +30,12 @@ export const NEUTRAL_TRUCE_RADIUS = 420;
 const HOSTILE_ACTIONS = new Set(['fire', 'ram', 'board', 'damage']);
 export const PORT_SERVICES = Object.freeze({ repair: 'repair', provisions: 'provisions', hire: 'crew',
   shipwright: 'shipwright', buy: 'buy-cargo', sell: 'sell-cargo', fish: 'settle-fish',
-  survey: 'settle-survey', prize: 'sell-prize', shore: 'shore', career: 'career-board' });
+  survey: 'settle-survey', prize: 'sell-prize', shore: 'shore', career: 'career-board',
+  fence: 'fence', prizeCourt: 'prize-court', publicMarket: 'public-market', navalAid: 'naval-aid' });
+export const KNOWN_PORT_SERVICES = Object.freeze(Object.values(PORT_SERVICES));
+export function prizeServiceFor(faction) {
+  return faction === 'navy' ? PORT_SERVICES.prizeCourt : PORT_SERVICES.fence;
+}
 const COMMON = ['repair', 'provisions', 'crew', 'shipwright', 'buy-cargo', 'sell-cargo',
   'settle-fish', 'settle-survey', 'shore'];
 

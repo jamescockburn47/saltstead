@@ -98,6 +98,24 @@ reset.harbourPilot.lastApplied = { x: 1000, z: 1000, yaw: 0 };
 reset.harbourPilot.reset(); reset.harbourPilot.destination = target;
 reset.harbourPilot.beforeFrame(.05);
 assert.equal(reset.harbourPilot.destination, target, 'reset cannot erase a subsequently selected chart port');
+// F2 regression check: unrecoverable 'blocked' pose decays its 3s cooldown without looping recover() every frame.
+const blocked = game(SPECS.GALLEON);
+const inland = latLonToWorld(25, 10); // deep Sahara inland, zero reachable water
+Object.assign(blocked.ship, inland, { yaw: 0, speed: 0 });
+blocked.coastDist = -1000; blocked.overLand = true;
+blocked.harbourPilot.recover(blocked.ship, false);
+assert.equal(blocked.harbourPilot.phase, 'blocked', 'deep inland pose enters blocked phase');
+assert.equal(blocked.harbourPilot.cooldown, 3);
+let recoverCalls = 0;
+const origRecover = blocked.harbourPilot.recover.bind(blocked.harbourPilot);
+blocked.harbourPilot.recover = (...a) => { recoverCalls++; return origRecover(...a); };
+for (let i = 0; i < 20; i++) {
+  blocked.harbourPilot.beforeFrame(.05);
+  blocked.harbourPilot.afterMotion(.05);
+}
+assert.equal(blocked.harbourPilot.phase, 'blocked');
+assert.equal(recoverCalls, 0, 'blocked phase must not re-invoke recover() during cooldown');
+assert.ok(Math.abs(blocked.harbourPilot.cooldown - 2.0) < 1e-6, `cooldown decayed cleanly to ${blocked.harbourPilot.cooldown}`);
 for (const name of ['harbour-pilot', 'harbour-water', 'harbour-physics', 'harbour-manoeuvre', 'crew-recovery', 'mooring-lines']) {
   const lines = readFileSync(`src/${name}.js`, 'utf8').split('\n').filter(l => l.trim() && !l.trim().startsWith('//'));
   assert(lines.length <= 300, `${name} exceeds source cap`);

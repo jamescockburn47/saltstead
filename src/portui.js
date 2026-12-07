@@ -45,17 +45,19 @@ export class PortUI {
   // hull: the player's combat.js damage state (rig/hull 0..1);
   // hullId: the rung of the shipwright's ladder they sail;
   // port: the haven/dockyard row (fence rate hangs off its kind).
-  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null, hullAccess = null) {
+  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null, hullAccess = null, prizeAllowed = true) {
     const berths = hullById(hullId).berths;
     const rate = fenceRate(port);
     const sale = sellFleet(fleetSize, crew, berths, rate);
-    this.btnSell.disabled = fleetSize === 0;
-    this.btnSell.textContent = fleetSize
-      ? `Sell ${fleetSize} prize${fleetSize > 1 ? 's' : ''} \u2014 +${sale.gold} doubloons`
-        + (rate < 1 ? ' (an honest port \u2014 half price, no questions answered)' : '')
-      : rate < 1
-        ? `Sell prizes \u2014 none astern (${Math.round(PRIZE_VALUE * rate)} each here; havens pay full)`
-        : `Sell prizes \u2014 none astern (${PRIZE_VALUE} each)`;
+    this.btnSell.disabled = fleetSize === 0 || !prizeAllowed;
+    this.btnSell.textContent = !prizeAllowed
+      ? `Sell prizes \u2014 not settled at a neutral quay (return to a friendly port)`
+      : fleetSize
+        ? `Sell ${fleetSize} prize${fleetSize > 1 ? 's' : ''} \u2014 +${sale.gold} doubloons`
+          + (rate < 1 ? ' (an honest port \u2014 half price, no questions answered)' : '')
+        : rate < 1
+          ? `Sell prizes \u2014 none astern (${Math.round(PRIZE_VALUE * rate)} each here; havens pay full)`
+          : `Sell prizes \u2014 none astern (${PRIZE_VALUE} each)`;
     this.btnHire.disabled = !canHire(gold, crew, berths);
     this.btnHire.textContent = crew >= berths
       ? `Sign on a hand \u2014 no berths left (${crew}/${berths})`
