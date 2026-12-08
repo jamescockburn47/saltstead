@@ -37,10 +37,12 @@ export function townLayout(id) {
     if(at){v.x=at[0];v.z=at[1];}
   }
   services.push({id:'notice',name:'Harbour notices',x:0,z:39});
-  return { ...town, id, services, buildings, bounds: TOWN_BOUNDS };
+  const alley={id:'smuggler',name:'Back-alley smuggler · rumours & rare stock',x:-14,z:33};
+  return { ...town, id, services, alley, buildings, bounds: TOWN_BOUNDS };
 }
 export function nearService(layout, player) {
-  return layout.services.find(s => Math.hypot(s.x - player.x, s.z - player.z) < 3.3) || null;
+  const list = layout.alley ? [...layout.services, layout.alley] : layout.services;
+  return list.find(s => Math.hypot(s.x - player.x, s.z - player.z) < 3.3) || null;
 }
 export function priceAt(id, good) {
   if (!TOWNS[id] || !GOODS.includes(good)) return null;

@@ -7,16 +7,24 @@ import { Ocean } from './ocean.js';
 import { dressTown, townSky } from './town-dressing.js';
 import { buildShip } from './ship.js';
 import { hullById } from './shipyard.js';
+import { LIVERIES } from './livery.js';
 import { townLandmark } from './town-landmarks.js';
 import { regionalQuay } from './town-quays.js';
 
-export function townScene(layout) {
+export function townScene(layout, env = {}) {
+  const night = Math.max(0, Math.min(1, env.nightness || 0));
+  const gloom = Math.max(0, Math.min(1, env.gloom || 0));
+  const raining = env.weatherState === 'rain' || env.weatherState === 'storm';
   const kit = sceneKit(false), root = new THREE.Group(); kit.scene.add(root);
   const art = portArt(root), { box, cylinder, mesh, material } = art;
   kit.scene.background.set(0xb6c9c8); kit.scene.fog.color.set(0xb6c9c8);
-  kit.scene.children.find(o => o.isHemisphereLight).intensity = 1.25;
+  const dusk = Math.sin(night * Math.PI);
+  const hemi = kit.scene.children.find(o => o.isHemisphereLight);
+  hemi.intensity = Math.max(0.28, 1.25 * (1 - night * 0.72) * (1 - gloom * 0.35));
   const sun = kit.scene.children.find(o => o.isDirectionalLight);
-  sun.intensity = 2.5; sun.position.set(-35, 48, -12); sun.target.position.set(0, 0, 30); kit.scene.add(sun.target);
+  sun.intensity = Math.max(0.35, 2.5 * (1 - night * 0.82) * (1 - gloom * 0.5));
+  sun.color.setHex(night > 0.6 ? 0x8eaad6 : dusk > 0.35 ? 0xf6b57a : 0xfff4dc);
+  sun.position.set(-35, 48 - dusk * 24, -12); sun.target.position.set(0, 0, 30); kit.scene.add(sun.target);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 70, bottom: -65, near: 1, far: 180 });
   sun.shadow.bias = -.0003; sun.shadow.normalBias = .025;
@@ -41,15 +49,26 @@ export function townScene(layout) {
       band.rotation.x = Math.PI / 2;
     }
   }
+  const lampGlow = night > 0.25 || gloom > 0.55;
+  const lampGlass = lampGlow
+    ? new THREE.MeshBasicMaterial({ color: 0xffd17a })
+    : canvas;
+  const lampLights = [];
   function lantern(x, z) {
     cylinder(x, 1.65, z, .046, .08, 3.3, iron);
-    box(x, 3.37, z, .3, .45, .3, canvas);
+    box(x, 3.37, z, .3, .45, .3, lampGlass);
     cylinder(x, 3.66, z, .015, .26, .2, iron, root, 4).rotation.y = Math.PI / 4;
     for (const a of [-1, 1]) for (const b of [-1, 1]) box(x + a * .15, 3.37, z + b * .15, .025, .48, .025, iron);
+    if (lampGlow && lampLights.length < 4 && (z === 1 || z === 33)) {
+      const pl = new THREE.PointLight(0xffb85c, 2.4 * Math.max(night, gloom * 0.7), 24, 1.5);
+      pl.position.set(x, 3.5 + 2.7, z);
+      kit.scene.add(pl);
+      lampLights.push(pl);
+    }
   }
   for (let z = 1; z < 69; z += 16) for (const side of [-1, 1]) lantern(side * 8.3, z);
   kit.people = []; kit.workers = [];
-  for (const [i, s] of layout.services.entries()) {
+  for (const [i, s] of (layout.alley ? [...layout.services, layout.alley] : layout.services).entries()) {
     if (s.id === 'tender') { kit.label('QUAY · return to ship', 0, 2.6, -10, 3.8); continue; }
     const person = portPerson(i + 2, s.id === 'yard' ? 'shipwright' : 'merchant', null, layout.style);
     person.group.position.set(s.x, 0, s.z + 1.65); person.group.rotation.y = Math.PI;
@@ -83,15 +102,19 @@ export function townScene(layout) {
   townLandmark(art, root, layout);
   regionalQuay(art, root, layout);
   // Dockside crane: sloping brace, pulley and suspended rope, all cylindrical.
+  const craneBoom = new THREE.Group();
+  craneBoom.position.set(9, 4.7, -7);
+  const boomBar = new THREE.Mesh(new THREE.BoxGeometry(4.6, .23, .25), wood); boomBar.position.set(1.6, 0, 0);
+  const boomRope = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 3, 6), canvas); boomRope.position.set(3.5, -1.55, 0);
+  const boomCrate = new THREE.Mesh(new THREE.BoxGeometry(.85, .75, .85), wood); boomCrate.position.set(3.5, -3.1, 0);
+  craneBoom.add(boomBar, boomRope, boomCrate);
+  kit.scene.add(craneBoom);
   cylinder(9, 2.4, -7, .2, .28, 4.8, wood);
-  box(10.6, 4.7, -7, 4.6, .23, .25, wood);
-  const brace = box(10.1, 3.7, -7, .19, 2.9, .19, wood); brace.rotation.z = -.75;
-  cylinder(12.5, 3.15, -7, .025, .025, 3, canvas);
   for (let i = 0; i < 10; i++) {
     const citizen = portPerson(i, 'sailor', null, layout.style); kit.scene.add(citizen.group);
     kit.people.push({ ...citizen, phase: i * 10, side: i % 2 ? -1 : 1 });
   }
-  dressTown(art, root, layout.style);
+  dressTown(art, root, layout.style, layout.plan);
   batchPort(root);
   // Quay coordinates remain local for walking; raise the district, not the sea shader.
   const district = new THREE.Group();
@@ -99,18 +122,52 @@ export function townScene(layout) {
   district.position.y = 2.7; kit.scene.add(district); kit.eyeOffset = 2.7;
   // Keep the same water shading as the voyage, in a sheltered local harbour frame.
   const ocean = new Ocean(kit.scene);
-  townSky(kit.scene);
-  if (!['chinese', 'japanese', 'straits'].includes(layout.style)) {
-    const moored = buildShip(hullById(layout.style === 'english' ? 'schooner' : 'brig'));
-    moored.group.position.set(-23, 0, -32); moored.group.rotation.y = Math.PI / 2;
-    moored.setAnchor(true); moored.setSail(Math.PI / 2, 0, 0, 0);
-    kit.scene.add(moored.group);
+  const skyCols = townSky(kit.scene, env);
+  kit.scene.background.copy(skyCols.mid);
+  kit.scene.fog.color.copy(skyCols.mid);
+  craneBoom.position.y += 2.7;
+  // Moor the player's ACTUAL ship (with hull class, livery & mythic relics) beside the quay!
+  const ownDef = hullById(env.hullId || (layout.style === 'english' ? 'schooner' : 'brig'));
+  const ownLiv = env.faction ? (LIVERIES[env.faction] || null) : null;
+  const moored = buildShip({ ...ownDef, livery: ownLiv });
+  moored.group.position.set(-22, 0, -30); moored.group.rotation.y = Math.PI / 2;
+  moored.setAnchor(true); moored.setSail(Math.PI / 2, 0, 0, 0, true);
+  moored.setLantern(lampGlow);
+  if (moored.setRelics && env.relics?.length) moored.setRelics(env.relics);
+  kit.scene.add(moored.group);
+  let prizeHull = null;
+  if ((env.fleetSize || 0) > 0) {
+    prizeHull = buildShip(hullById('schooner'));
+    prizeHull.group.position.set(22, 0, -34); prizeHull.group.rotation.y = -Math.PI / 2.2;
+    prizeHull.setAnchor(true); prizeHull.setSail(0, 0, 0, 0, true); prizeHull.setLantern(lampGlow);
+    kit.scene.add(prizeHull.group);
   }
-  const horizon = kit.scene.background, zenith = new THREE.Color(0x647f92);
+  let rainMesh = null;
+  if (raining) {
+    const rPos = new Float32Array(240 * 3);
+    for (let i = 0; i < 240; i++) { rPos[i * 3] = ((i * 37) % 70) - 35; rPos[i * 3 + 1] = ((i * 19) % 24); rPos[i * 3 + 2] = ((i * 53) % 86) - 14; }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+    rainMesh = new THREE.Points(rg, new THREE.PointsMaterial({ color: 0xc8dce6, size: 0.25, transparent: true, opacity: 0.6 }));
+    kit.scene.add(rainMesh);
+  }
+  const horizon = kit.scene.background, zenith = skyCols.top;
   const sunDir = sun.position.clone().sub(sun.target.position).normalize().toArray();
   kit.updateWater = (time, camera) => {
     ocean.setLens(camera.fov, innerHeight);
-    ocean.update(time, 0, 0, camera.position, { dir: sunDir, amp: .65, low: .15, moon: false }, horizon, .25, zenith);
+    ocean.update(time, 0, 0, camera.position, { dir: sunDir, amp: Math.max(.18, .65 * (1 - night * .6)), low: .15 + dusk * .3, moon: night > .65 }, horizon, .25, zenith);
+    craneBoom.rotation.y = Math.sin(time * 0.35) * 0.38;
+    moored.group.position.y = Math.sin(time * 1.1) * 0.16;
+    moored.group.rotation.z = Math.sin(time * 0.85) * 0.03;
+    if (prizeHull) prizeHull.group.position.y = Math.sin(time * 1.0 + 1.4) * 0.14;
+    if (rainMesh) {
+      const p = rainMesh.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        let y = p.getY(i) - 0.38;
+        if (y < 2.5) y = 24;
+        p.setY(i, y);
+      }
+      p.needsUpdate = true;
+    }
   };
   kit.sun = sun;
   const dispose = kit.dispose; kit.dispose = () => {

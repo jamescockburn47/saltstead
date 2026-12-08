@@ -7,6 +7,7 @@ import { repairCost } from './combat.js';
 import { hullById, nextHull } from './shipyard.js';
 import { storyHullAccess, storyModifiers, storyHaven } from './story.js';
 import { starterCredit } from './starter.js';
+import { portEventFor, bestTradeSpreads } from './port-economy.js';
 
 export class PortUI {
   // onSell / onHire / onRepair / onShip are called with a vetted ledger; the
@@ -16,6 +17,7 @@ export class PortUI {
     this.title = this.wrap.querySelector('h2');
     this.pitch = this.wrap.querySelector('.pitch');
     this.status = this.wrap.querySelector('.status');
+    this.eventEl = document.getElementById('portevent');
     this.btnSell = document.getElementById('portsell');
     this.btnHire = document.getElementById('porthire');
     this.btnRepair = document.getElementById('portrepair');
@@ -45,7 +47,7 @@ export class PortUI {
   // hull: the player's combat.js damage state (rig/hull 0..1);
   // hullId: the rung of the shipwright's ladder they sail;
   // port: the haven/dockyard row (fence rate hangs off its kind).
-  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null, hullAccess = null, prizeAllowed = true) {
+  refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null, hullAccess = null, prizeAllowed = true, eco = null) {
     const berths = hullById(hullId).berths;
     const rate = fenceRate(port);
     const sale = sellFleet(fleetSize, crew, berths, rate);
@@ -62,7 +64,19 @@ export class PortUI {
     this.btnHire.textContent = crew >= berths
       ? `Sign on a hand \u2014 no berths left (${crew}/${berths})`
       : `Sign on a hand \u2014 \u2212${HAND_COST} doubloons (${crew}/${berths} aboard)`;
-    const bill = Math.ceil(repairCost(hull) * storyModifiers(story).repairCost);
+    const ev = port?.id ? portEventFor(port.id, eco?.daySeed || 0) : null;
+    if (this.eventEl) {
+      const spreads = eco?.portMemory && port?.id ? bestTradeSpreads(eco.portMemory, port.id, eco.daySeed || 0, 2) : [];
+      const parts = [];
+      if (ev && ev.kind !== 'quiet-tide') parts.push(`HARBOUR NEWS — ${ev.title}: ${ev.summary}`);
+      if (spreads.length) {
+        const s = spreads[0];
+        parts.push(`Trade tip: ${s.good} (${s.buyHere}g here → ${s.sellThere}g in ${s.destName}, +${s.profit}g/crate)`);
+      }
+      this.eventEl.style.display = parts.length ? 'block' : 'none';
+      this.eventEl.textContent = parts.join(' · ');
+    }
+    const bill = Math.ceil(repairCost(hull) * storyModifiers(story).repairCost * (ev?.repairMult || 1));
     this.btnRepair.disabled = bill <= 0 || gold < bill;
     this.btnRepair.textContent = bill <= 0
       ? 'Repairs \u2014 she\u2019s sound as a bell'

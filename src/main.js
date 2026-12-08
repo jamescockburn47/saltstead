@@ -69,6 +69,8 @@ import { regionAt, nearestCurrentName, routeEtaSeconds } from './ocean-regions.j
 import { SeaSignsLayer } from './sea-signslayer.js';
 import { SpyglassUI } from './spyglass.js';
 import { ParleyUI } from './parley-ui.js';
+import { portEventFor, recordPortMemory } from './port-economy.js';
+import { rosterBonuses } from './tavern-recruits.js';
 import { waveHeight } from './waves.js';
 import { TerrainLayer } from './terrain.js';
 import { HarbourLayer } from './harbourlayer.js';
@@ -318,6 +320,8 @@ class Game {
     this.spyglass = new SpyglassUI();
     this.parley = new ParleyUI(this);
     this.watchLevel = 1; this.keepWay = false; this.helmVoiceState = null; this.lastHelmOrder = null; this.lastRegion = null;
+    this.portMemory = save?.portMemory || {}; this.crewTraits = save?.crewTraits || [];
+    this.hiredRecruitIds = new Set(); this.launchShowcase = null; this.lastNightness = 0;
     this.fleet = new FleetLayer(this.scene);
     this.fleet.restore(this.savedFleet, this.ship.x, this.ship.z, this.ship.yaw, save?.v2?.prizes);
     this.lastPrizeId = null; // the stripped hull still alongside (capture window)
@@ -365,6 +369,8 @@ class Game {
     this.setLantern = built.setLantern;
     this.setAnchor = built.setAnchor;
     this.setHelm = built.setHelm;
+    this.setRelics = built.setRelics;
+    if (this.setRelics && this.relics?.length) this.setRelics(this.relics);
     this.anchorDown = !!save?.anchorDown; // she rides where you left her
     this.setAnchor(this.anchorDown);
     this.scene.add(this.shipGroup);
@@ -845,7 +851,7 @@ class Game {
 
   refreshPort() {
     this.portui.refresh(this.gold, this.crew, this.fleet.size(), this.hull,
-      this.hullId, this.port.haven, this.story, this.starter, id=>this.hullAccess(id), !this.v2 || this.v2.service(prizeServiceFor(this.faction), false));
+      this.hullId, this.port.haven, this.story, this.starter, id=>this.hullAccess(id), !this.v2 || this.v2.service(prizeServiceFor(this.faction), false), { daySeed: this.daySeed(), portMemory: this.portMemory });
     this.v2?.victualling.refresh();
   }
 
@@ -868,6 +874,20 @@ class Game {
     this.persist();
   }
 
+  daySeed() { return Math.floor((this.t + this.dayStart) / DAY_LENGTH); }
+  hireNamedRecruit(rec) {
+    if (!this.v2.service('crew') || !rec) return;
+    if (this.gold < rec.cost || this.crew >= this.hullDef.berths) return;
+    this.gold -= rec.cost;
+    this.crewExperience = recruitExperience(this.crewExperience, this.crew);
+    this.crew++;
+    this.crewTraits.push(rec.role);
+    this.hiredRecruitIds.add(rec.id);
+    this.say(`${rec.name} (${rec.title}) signs articles — ${rec.blurb}`, 6);
+    this.logEvent(`Signed ${rec.name} (${rec.title}) for ${rec.cost} doubloons`);
+    this.refreshPort();
+    this.persist();
+  }
   hireHand() {
     if (!this.v2.service('crew')) return;
     if (!canHire(this.gold, this.crew, this.hullDef.berths)) return;
@@ -883,7 +903,8 @@ class Game {
   // the yard bills by what's missing (combat.js repairCost)
   repairShip() {
     if (!this.v2.service('repair')) return;
-    const cost = Math.ceil(repairCost(this.hull) * this.storyMods.repairCost);
+    const ev = this.port?.haven?.id ? portEventFor(this.port.haven.id, this.daySeed()) : null;
+    const cost = Math.ceil(repairCost(this.hull) * this.storyMods.repairCost * (ev?.repairMult || 1));
     if (cost <= 0 || this.gold < cost) return;
     this.gold -= cost;
     this.hull.rig = 1; this.hull.hull = 1;
@@ -907,6 +928,8 @@ class Game {
     this.gold = deal.gold;
     this.setHull(def);
     this.hull.rig = 1; this.hull.hull = 1; // she comes off the stocks whole
+    this.launchShowcase = { t0: this.t, dur: 4.5, name: def.name };
+    this.say(`LAUNCHED FROM THE SLIPWAY — YOUR NEW ${def.name.toUpperCase()}!`, 7);
     this.crippled = false;
     if (completeStarter(this.starter, this.hullId)) {
       this.checkpointName = `${this.port.haven.name} · first Cutter`;
@@ -938,6 +961,8 @@ class Game {
     this.setLantern = built.setLantern;
     this.setAnchor = built.setAnchor;
     this.setHelm = built.setHelm;
+    this.setRelics = built.setRelics;
+    if (this.setRelics && this.relics?.length) this.setRelics(this.relics);
     this.setAnchor(this.anchorDown); // the cable outlives the hull swap
     this.scene.add(this.shipGroup);
     this.riseMastLight();
@@ -1292,6 +1317,7 @@ class Game {
     const arrivalResult = this.v2.arrival();
     document.getElementById('portashore').hidden = !TOWNS[this.port.haven.id];
     this.portui.show(this.port.haven);
+    this.portMemory = recordPortMemory(this.portMemory, this.port.haven.id, this.daySeed());
     this.refreshPort();
     this.logEvent(`Put in at ${this.port.haven.name}`);
     const starterSave = this.starterTools.onPort(this.port.haven);
@@ -3406,6 +3432,12 @@ class Game {
     const lun = lunarState(skyT);
     const glit = glitterSource(sol, lun, moonBrightness(moonPhase(skyT)));
     const skyLL = worldToLatLon(this.ship.x, this.ship.z);
+    this.lastNightness = sol.nightness;
+    if (this.launchShowcase) {
+      const elapsed = t - this.launchShowcase.t0;
+      if (elapsed > this.launchShowcase.dur || this.keys.size > 0 || this.dragging) this.launchShowcase = null;
+      else this.cam.yaw += dt * 0.85;
+    }
     this.lastRegion = regionAt(skyLL.lat, skyLL.lon);
     this.ocean.setRegion(this.lastRegion);
     this.seaSigns.update(t, this.ship.x, this.ship.z, this.wind.from, this.wind.speed, this.coastDist, this.gloom, sol.nightness);

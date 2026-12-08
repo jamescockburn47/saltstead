@@ -133,7 +133,15 @@ export class Adventure {
     this.layout = layout; this.battle = null;
     this.game.ship.speed = 0; this.game.anchorDown = true; this.game.course = null;
     this.player = { x: 0, z: -7, hp: 100 };
-    this.begin(townScene(layout));
+    this.begin(townScene(layout, {
+      nightness: this.game.lastNightness || 0,
+      weatherState: this.game.weatherState || 'clear',
+      gloom: this.game.gloom || 0,
+      hullId: this.game.hullId,
+      faction: this.game.faction,
+      fleetSize: this.game.fleet?.size?.() || 0,
+      relics: this.game.relics || [],
+    }));
     this.viewWeapon.visible = false;
     return true;
   }

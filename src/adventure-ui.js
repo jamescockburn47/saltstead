@@ -11,6 +11,8 @@ import { departureQuote, enduranceMinutes, DEPARTURE_SECONDS } from './victualli
 import { starterCredit } from './starter.js';
 import { createCombatPrompt } from './combat-prompts.js';
 import { PORT_SERVICES, prizeServiceFor } from './port-policy.js';
+import { portEventFor, effectivePriceAt, bulkTrade, bestTradeSpreads } from './port-economy.js';
+import { tavernRoster } from './tavern-recruits.js';
 
 export class AdventureUI {
   constructor(controller) {
@@ -79,17 +81,40 @@ export class AdventureUI {
     if (service.id === 'tender') { c.leave(); return; }
     if (service.id === 'market') {
       const buyAllowed = allowed(PORT_SERVICES.buy), sellAllowed = allowed(PORT_SERVICES.sell);
-      copy += ` · Hold ${Object.values(g.cargo).reduce((a, b) => a + b, 0)}/24 crates. Export: ${town.export}.`;
-      for (const good of GOODS) for (const buying of [true, false]) {
-        const svc = buying ? PORT_SERVICES.buy : PORT_SERVICES.sell;
-        const canTrade = buying ? buyAllowed : sellAllowed;
-        const price = priceAt(town.id, good)[buying ? 'buy' : 'sell'];
-        actions.push({ label: `${buying ? 'Buy' : 'Sell'} ${good} · ${price} gold (${g.cargo[good]} aboard)`,
-          disabled: !canTrade || !voyageTrade(g.gold, g.cargo, town.id, good, buying, g.portVoyage), run: async () => {
-            if (!allowed(svc, true)) return;
-            const result = voyageTrade(g.gold, g.cargo, town.id, good, buying, g.portVoyage);
-            if (result) { Object.assign(g, result); await g.persist(); } again();
-          } });
+      const daySeed = g.daySeed ? g.daySeed() : 0;
+      const ev = portEventFor(town.id, daySeed);
+      const spreads = bestTradeSpreads(g.portMemory || {}, town.id, daySeed, 2);
+      const usedHold = Object.values(g.cargo).reduce((a, b) => a + b, 0);
+      copy += ` · Hold ${usedHold}/24 crates. Export: ${town.export}.`;
+      if (ev.kind !== 'quiet-tide') copy += ` · ${ev.title}: ${ev.summary}`;
+      if (spreads.length) copy += ` · Tip: ${spreads[0].good} (${spreads[0].buyHere}g → ${spreads[0].sellThere}g in ${spreads[0].destName}).`;
+      for (const good of GOODS) {
+        const pr = effectivePriceAt(town.id, good, daySeed) || priceAt(town.id, good);
+        const held = g.cargo[good] || 0;
+        const doBulk = async (buying, qty) => {
+          const svc = buying ? PORT_SERVICES.buy : PORT_SERVICES.sell;
+          if (!allowed(svc, true)) return;
+          const res = bulkTrade(g.gold, g.cargo, town.id, good, buying, qty, daySeed);
+          if (res) { g.gold = res.gold; g.cargo = res.cargo; await g.persist(); }
+          again();
+        };
+        actions.push({
+          label: `Buy ${good} ×1 (${pr.buy}g) · ${held} aboard`,
+          disabled: !buyAllowed || !bulkTrade(g.gold, g.cargo, town.id, good, true, 1, daySeed),
+          run: () => doBulk(true, 1),
+        });
+        actions.push({
+          label: `Buy ${good} ×5 / Fill hold (${pr.buy}g ea)`,
+          disabled: !buyAllowed || !bulkTrade(g.gold, g.cargo, town.id, good, true, 5, daySeed),
+          run: () => doBulk(true, 5),
+        });
+        if (held > 0) {
+          actions.push({
+            label: `Sell ALL ${held} ${good} · +${held * pr.sell}g`,
+            disabled: !sellAllowed,
+            run: () => doBulk(false, held),
+          });
+        }
       }
     }
     if (service.id === 'tavern') {
@@ -107,6 +132,52 @@ export class AdventureUI {
         run: async () => { if (!allowed(PORT_SERVICES.hire, true)) return; g.hireHand(); await g.persist(); again(); } });
       actions.push({ label: 'Buy the watch supper · 12 gold · restore morale', disabled: !allowed(PORT_SERVICES.hire) || g.gold < 12 || g.morale >= 1,
         run: async () => { if (!allowed(PORT_SERVICES.hire, true)) return; if (g.gold >= 12) { g.gold -= 12; g.morale = Math.min(1, g.morale + 0.2); await g.persist(); } again(); } });
+      const roster = tavernRoster(town.id, g.daySeed ? g.daySeed() : 0);
+      for (const rec of roster) {
+        const hired = g.hiredRecruitIds?.has(rec.id);
+        actions.push({
+          label: hired ? `${rec.name} (${rec.title}) — signed aboard` : `Sign ${rec.name} · ${rec.title} · ${rec.cost}g (${rec.blurb})`,
+          disabled: hired || !allowed(PORT_SERVICES.hire) || g.gold < rec.cost || g.crew >= g.hullDef.berths,
+          run: async () => { if (!allowed(PORT_SERVICES.hire, true)) return; g.hireNamedRecruit(rec); await g.persist(); again(); },
+        });
+      }
+      actions.push({
+        label: 'Buy an old salt a pint · listen for legend rumours (8 gold)',
+        disabled: g.gold < 8,
+        run: async () => {
+          if (g.gold < 8) return;
+          g.gold -= 8;
+          const tip = g.discoverMythRumour ? g.discoverMythRumour('tavern') : null;
+          await g.persist();
+          this.show('Tavern Yarn', tip || 'Only old storms and tall tales tonight — your chart already holds what they know.', [{ label: 'Back', run: () => again() }]);
+        },
+      });
+    }
+    if (service.id === 'smuggler') {
+      copy = 'A lantern glows in a narrow alley off the quay. Only captains who walk ashore find this door.';
+      actions.push({
+        label: 'Buy contraband myth chart lead · 45 gold (reveals a legend rumour on M)',
+        disabled: g.gold < 45,
+        run: async () => {
+          if (g.gold < 45) return;
+          g.gold -= 45;
+          const tip = g.discoverMythRumour ? g.discoverMythRumour('smuggler') : null;
+          await g.persist();
+          this.show('Smuggler’s Sketch', tip || 'You already hold every chart mark the alley knows.', [{ label: 'Back to the alley', run: () => this.close() }]);
+        },
+      });
+      actions.push({
+        label: 'Quietly mend 25% rig & hull with black-market timber · 35 gold',
+        disabled: g.gold < 35 || (g.hull.rig >= 0.99 && g.hull.hull >= 0.99),
+        run: async () => {
+          if (g.gold < 35) return;
+          g.gold -= 35;
+          g.hull.rig = Math.min(1, g.hull.rig + 0.25);
+          g.hull.hull = Math.min(1, g.hull.hull + 0.25);
+          await g.persist();
+          again();
+        },
+      });
     }
     if (service.id === 'yard') {
       const bill = Math.ceil(repairCost(g.hull) * storyModifiers(g.story).repairCost), next = nextHull(g.hullId);

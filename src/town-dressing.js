@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export function dressTown(art, root, style) {
+export function dressTown(art, root, style, plan = 'quay') {
   const { mesh, box, cylinder, material } = art;
   const bark = material('wood', 0x7f7357), leaf = material('plaster', 0x647447);
   const paleLeaf = material('plaster', 0x7e8750), rope = material('wood', 0xa79973);
@@ -59,14 +59,49 @@ export function dressTown(art, root, style) {
     g.computeVertexNormals(); cloth.side = THREE.DoubleSide;
     mesh(g, cloth, -18 - i * 2.4, 2.3, 16);
   }
+  // Distinct regional plan setpieces so plazas, bazaars, canals, and forts feel different on foot.
+  const stoneMat = material('stone', 0x9c9886);
+  const waterMat = new THREE.MeshPhongMaterial({ color: 0x2c6e7e, shininess: 90, transparent: true, opacity: 0.86 });
+  if (plan === 'plaza' || plan === 'avenue') {
+    cylinder(0, 0.45, 30, 2.8, 3.1, 0.9, stoneMat);
+    cylinder(0, 0.72, 30, 2.45, 2.45, 0.12, waterMat);
+    cylinder(0, 1.55, 30, 0.42, 0.65, 2.2, stoneMat);
+    cylinder(0, 2.65, 30, 1.1, 0.35, 0.32, stoneMat);
+  } else if (plan === 'bazaar') {
+    const dyes = [material('plaster', 0xb8523d), material('plaster', 0xc9963a), material('plaster', 0x3b6e75)];
+    for (let i = 0; i < 4; i++) {
+      const z = 14 + i * 14;
+      box(0, 4.4, z, 15.5, 0.08, 3.6, dyes[i % dyes.length]);
+      for (const s of [-1, 1]) cylinder(s * 7.5, 2.2, z, 0.08, 0.1, 4.4, bark);
+    }
+  } else if (plan === 'canal' || plan === 'river') {
+    box(0, 0.02, 26, 26, 0.06, 4.8, waterMat);
+    box(0, 0.52, 26, 5.2, 0.18, 6.2, bark);
+    for (const s of [-1, 1]) box(s * 2.45, 1.0, 26, 0.14, 0.85, 6.0, bark);
+  } else if (plan === 'fort') {
+    for (const s of [-1, 1]) {
+      box(s * 14.5, 1.1, -11.8, 12, 2.2, 1.1, stoneMat);
+      for (let m = 0; m < 4; m++) box(s * (10 + m * 3), 2.55, -11.8, 1.4, 0.7, 1.1, stoneMat);
+      cylinder(s * 11.5, 1.6, -12.3, 0.18, 0.24, 2.1, material('plaster', 0x343936)).rotation.x = Math.PI / 2;
+    }
+  }
 }
 
-export function townSky(scene) {
+export function townSky(scene, env = {}) {
+  const night = Math.max(0, Math.min(1, env.nightness || 0));
+  const gloom = Math.max(0, Math.min(1, env.gloom || 0));
+  const dusk = Math.sin(night * Math.PI);
+  const top = new THREE.Color(0x547d97).lerp(new THREE.Color(0x283652), dusk * 0.65).lerp(new THREE.Color(0x091020), night).lerp(new THREE.Color(0x46515c), gloom * 0.65);
+  const mid = new THREE.Color(0xb6c9c8).lerp(new THREE.Color(0xd99262), dusk * 0.55).lerp(new THREE.Color(0x162238), night).lerp(new THREE.Color(0x6d7882), gloom * 0.7);
+  const bot = new THREE.Color(0xc2c2ac).lerp(new THREE.Color(0xc98456), dusk * 0.45).lerp(new THREE.Color(0x121a28), night).lerp(new THREE.Color(0x5c6670), gloom * 0.7);
   const canvas = document.createElement('canvas'); canvas.width = 4; canvas.height = 256;
   const c = canvas.getContext('2d'), gradient = c.createLinearGradient(0, 0, 0, 256);
-  gradient.addColorStop(0, '#547d97'); gradient.addColorStop(.48, '#b6c9c8'); gradient.addColorStop(1, '#c2c2ac');
+  gradient.addColorStop(0, '#' + top.getHexString());
+  gradient.addColorStop(.48, '#' + mid.getHexString());
+  gradient.addColorStop(1, '#' + bot.getHexString());
   c.fillStyle = gradient; c.fillRect(0, 0, 4, 256);
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 16), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, depthWrite: false }));
   sky.renderOrder = -10; scene.add(sky);
+  return { top, mid };
 }
