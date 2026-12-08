@@ -71,6 +71,10 @@ import { SpyglassUI } from './spyglass.js';
 import { ParleyUI } from './parley-ui.js';
 import { portEventFor, recordPortMemory } from './port-economy.js';
 import { rosterBonuses } from './tavern-recruits.js';
+import { sirenHelmPull, newUmibozuState, stepUmibozuNerve } from './myth-mechanics.js';
+import { omenAt } from './myth-omens.js';
+import { discoverRumour, chartRumourMarks } from './myth-rumours.js';
+import { awardRelic, relicBonuses } from './myth-relics.js';
 import { waveHeight } from './waves.js';
 import { TerrainLayer } from './terrain.js';
 import { HarbourLayer } from './harbourlayer.js';
@@ -322,6 +326,8 @@ class Game {
     this.watchLevel = 1; this.keepWay = false; this.helmVoiceState = null; this.lastHelmOrder = null; this.lastRegion = null;
     this.portMemory = save?.portMemory || {}; this.crewTraits = save?.crewTraits || [];
     this.hiredRecruitIds = new Set(); this.launchShowcase = null; this.lastNightness = 0;
+    this.relics = save?.relics || []; this.mythRumours = save?.mythRumours || {};
+    this.helmLashed = false; this.umibozuState = newUmibozuState(); this.lastOmenId = null; this.gunFiredThisFrame = false;
     this.fleet = new FleetLayer(this.scene);
     this.fleet.restore(this.savedFleet, this.ship.x, this.ship.z, this.ship.yaw, save?.v2?.prizes);
     this.lastPrizeId = null; // the stripped hull still alongside (capture window)
@@ -366,6 +372,8 @@ class Game {
     this.shipGroup = built.group;
     this.shipGroup.rotation.order = 'YXZ';
     this.setSail = built.setSail;
+    this.setRelics = built.setRelics;
+    if (this.setRelics && this.relics?.length) this.setRelics(this.relics);
     this.setLantern = built.setLantern;
     this.setAnchor = built.setAnchor;
     this.setHelm = built.setHelm;
@@ -447,6 +455,7 @@ class Game {
       if (e.code === 'Comma' && !e.repeat) this.toggleKeepWay();
       if (e.code === 'Tab' && !e.repeat) { e.preventDefault(); this.toggleSpyglass(); }
       if (e.code === 'Digit4' && !e.repeat) this.parley?.openForNearest();
+      if (e.code === 'Digit5' && !e.repeat) this.toggleLashHelm();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     this.dragging = false;
@@ -812,6 +821,8 @@ class Game {
       captaincy: this.captaincy?.snapshot(), career: this.career,
       signals: this.signals?.snapshot(), v2: this.v2?.snapshot(),
       checkpointReturn: this.checkpointReturn,
+      relics: this.relics, mythRumours: this.mythRumours,
+      portMemory: this.portMemory, crewTraits: this.crewTraits,
     });
   }
   persist() {
@@ -837,6 +848,27 @@ class Game {
     if (this.portui?.open || this.maps?.worldOpen || this.mode === 'below' || this.adventure) return;
     const on = this.spyglass.toggle();
     if (on) this.say('Brass spyglass raised — scan the horizon to read flags, guns & cargo.', 3);
+  }
+  toggleLashHelm() {
+    this.helmLashed = !this.helmLashed;
+    this.say(this.helmLashed ? 'Helm lashed & ears waxed — Siren song cannot turn your rudder (slower sail trim).' : 'Helm unlashed — full sail handling restored.', 5);
+  }
+  grantRelic(id) {
+    const res = awardRelic(this.relics, id);
+    if (!res.added) return false;
+    this.relics = res.relics;
+    this.setRelics?.(this.relics);
+    this.say(`MYTHIC RELIC MOUNTED — ${res.relic.name}: ${res.relic.effect}`, 9);
+    this.logEvent(`Claimed mythic relic: ${res.relic.name}`);
+    this.persist();
+    return true;
+  }
+  discoverMythRumour(source = 'tavern') {
+    const res = discoverRumour(this.mythRumours, source, this.lootSeed++);
+    this.mythRumours = res.rumours;
+    this.maps.rumourMarks = chartRumourMarks(this.mythRumours);
+    if (res.text) this.logEvent(res.text);
+    return res.text;
   }
 
   // one page line in the ship's log, stamped with watch + position
@@ -958,6 +990,8 @@ class Game {
     this.shipGroup = built.group;
     this.shipGroup.rotation.order = 'YXZ';
     this.setSail = built.setSail;
+    this.setRelics = built.setRelics;
+    if (this.setRelics && this.relics?.length) this.setRelics(this.relics);
     this.setLantern = built.setLantern;
     this.setAnchor = built.setAnchor;
     this.setHelm = built.setHelm;
@@ -1773,7 +1807,7 @@ class Game {
   // the live reload: crew size (combat.js), drilled gunnery (gundrill.js),
   // and the ship's temper (yarns.js) — one truth for all three batteries
   reload() {
-    return drillReload(reloadTime(this.captaincy?.report().crew.actionReady ?? this.captaincy?.report().crew.effectiveCrew ?? this.crew), this.gunnery) * moraleReload(this.morale) * this.storyMods.reload;
+    return drillReload(reloadTime(this.captaincy?.report().crew.actionReady ?? this.captaincy?.report().crew.effectiveCrew ?? this.crew), this.gunnery) * moraleReload(this.morale) * this.storyMods.reload * rosterBonuses(this.crewTraits).reloadMult;
   }
 
   // the boarding weight: a happy ship boards a shade heavier
@@ -2061,6 +2095,7 @@ class Game {
   fireGuns() {
     if (this.portui.open) return;
     if (this.gunCool > 0) return; // the crew is still at the reload dance
+    this.gunFiredThisFrame = true;
 
     // the Kraken's arms are ON the hull — every gun bears
     if (this.kraken && this.kraken.state === 'gripping') {
@@ -2094,6 +2129,7 @@ class Game {
             // talons tore from the last ship that fought back
             this.gold += ROC_GOLD;
             this.won.push('roc');
+            this.grantRelic('dragon-lantern');
             this.storyRuntime.award({site: 'roc', action: 'driven-off'});
             this.say(`A TELLING HIT \u2014 THE ROC screams and drops her plunder: ${ROC_GOLD} doubloons rain into the sea beside you!`, 8);
             this.logEvent(`Drove off the Roc \u2014 ${ROC_GOLD} doubloons of dropped plunder`);
@@ -2282,6 +2318,7 @@ class Game {
     this.lootSeed++;
     this.gold += pay;
     this.dutchmanTaken = true;
+    this.grantRelic('dutchman-compass');
     this.storyRuntime.award({site: 'flying-dutchman', action: 'boarded'});
     this.say(`You board the FLYING DUTCHMAN \u2014 her cursed cargo is yours: ${pay} doubloons. `
       + 'She fades like fog off a glass\u2026', 9);
@@ -2321,6 +2358,7 @@ class Game {
     this.won.push('dragons-wales');
     this.storyRuntime.award({site: 'dragons-wales', action: 'hoard'});
     this.gold += HOARD_GOLD;
+    this.grantRelic('dragon-lantern');
     this.hoardReady = false;
     this.say(`THE HOARD \u2014 the longboat returns heaped with ${HOARD_GOLD} doubloons `
       + 'of sea-plunder from her crag!', 8);
@@ -2798,7 +2836,7 @@ class Game {
     const inCape = this.zone && this.zone.legend.id === 'flying-dutchman';
     const dutchOn = !this.dutchmanTaken
       && (dutchmanSails(this.weatherState, sol.nightness) || (inCape && sol.nightness > 0.4));
-    this.legendFx.update(t, this.ship.x, this.ship.z, dutchOn, this.whaleChallenge);
+    this.legendFx.update(t, this.ship.x, this.ship.z, dutchOn, this.whaleChallenge, this.ship);
 
     // wildlife reads the waters: gulls inshore, dolphins offshore, the
     // albatross in blue water, a fin in the warm shallows
@@ -3032,6 +3070,7 @@ class Game {
       }
       if (ev.slain || (this.kraken.state === 'slain' && !this.krakenDone)) {
         this.gold += KRAKEN_LOOT;
+        this.grantRelic('kraken-figurehead');
         this.storyRuntime.award({site: this.krakenZone, action: 'slain'});
         this.krakenDone = true;
         this.say(`${this.krakenZone === 'leviathan' ? 'LEVIATHAN' : 'THE KRAKEN'} IS SLAIN \u2014 the deeps give up ${KRAKEN_LOOT} doubloons of swallowed treasure!`, 9);
@@ -3136,7 +3175,8 @@ class Game {
     // the Kraken's grip drags her, and over the trench the wind itself dies.
     // The black flag's individual edge rides here too (faction.js): a
     // lawless hull sails faster than her rated class.
-    let hullFactor = speedFactor(this.hull) * this.fac.speedMult;
+    const relicPerk = relicBonuses(this.relics);
+    let hullFactor = speedFactor(this.hull) * this.fac.speedMult * relicPerk.speedMult;
     // the jettison's bargain paid for a sprint: the lightened hull flies
     if (this.t < this.sprintUntil) hullFactor *= SPRINT_MULT;
     if (this.kraken) hullFactor *= krakenDrag(this.kraken);
@@ -3153,6 +3193,25 @@ class Game {
     // while furled at anchor or in port, aground, or river-sailing inshore
     const setDrift = (furled || this.aground || this.overLand)
       ? { vx: 0, vz: 0 } : currentAt(this.ship.x, this.ship.z);
+    if (zoneId === 'sirens') {
+      const sp = sirenHelmPull(this.ship, zoneOf('sirens'), this.zone.r, this.helmLashed);
+      if (!this.helmLashed && Math.abs(sp.rudderPull) > 0.01) {
+        this.ship.rudder += (sp.rudderPull - this.ship.rudder) * Math.min(1, dt * 2.5);
+      }
+    }
+    const umiEv = stepUmibozuNerve(this.umibozuState, dt, {
+      inZone: zoneId === 'umibozu', rudder: this.ship.rudder, firedGun: this.gunFiredThisFrame, speed: this.ship.speed,
+    });
+    this.gunFiredThisFrame = false;
+    if (umiEv.surge) {
+      this.hull.rig = Math.max(0, this.hull.rig - 0.04 * dt);
+      this.say('UMIBŌZU — panicking swells the black water! Steady the helm and hold your fire!', 5);
+    } else if (umiEv.blessed) {
+      this.hull.rig = Math.min(1, this.hull.rig + 0.3);
+      this.morale = Math.min(1, (this.morale ?? 0.7) + 0.25);
+      this.grantRelic('umibozu-charm');
+      this.say('UMIBŌZU — the sea-monk sinks silently beneath glass water, sparing your steady crew.', 8);
+    }
     stepShip(this.ship, windEff, dt, specEff, this.autoSweeps ? 1 : gait, furled,
       (this.oars || this.autoSweeps) && !this.anchorDown && !this.helmStopped
         ? oarSpeed(this.spec, readiness.crew.effectiveCrew) : 0, setDrift);
@@ -3442,11 +3501,17 @@ class Game {
     this.ocean.setRegion(this.lastRegion);
     this.seaSigns.update(t, this.ship.x, this.ship.z, this.wind.from, this.wind.speed, this.coastDist, this.gloom, sol.nightness);
     // in the Triangle the fog closes in whatever the forecast says
-    const gloomEff = zoneId === 'bermuda-triangle'
+    const gloomBase = zoneId === 'bermuda-triangle'
       ? Math.max(this.gloom, TRIANGLE_GLOOM)
       : STORM_ZONES.includes(zoneId)
         ? Math.max(this.gloom, STORM_GLOOM) // the Horn is never kind
         : this.gloom;
+    const omen = omenAt(skyLL.lat, skyLL.lon);
+    if (omen && omen.intensity > 0.22 && omen.legendId !== this.lastOmenId) {
+      this.lastOmenId = omen.legendId;
+      this.say(omen.whisper, 7);
+    } else if (!omen) this.lastOmenId = null;
+    const gloomEff = Math.max(gloomBase, omen ? omen.fogPull * omen.intensity : 0) * relicBonuses(this.relics).gloomMult;
     this.sky.update(skyT, skyLL.lat, this.camera.position, gloomEff,
       skyDressing(this.weatherState).cloud, this.wind.from, t);
     // the weather made visible: cumulus drifting downwind, rain on the lens
@@ -3458,7 +3523,7 @@ class Game {
       this.sky.domeUniforms.uZen.value, this.wakeC);
     // bioluminescence: on a dark warm-water night the wake burns green
     this.foam.setGlow(bioGlow(sol.nightness, Math.abs(skyLL.lat),
-      moonBrightness(moonPhase(skyT)), lun.alt, gloomEff));
+      moonBrightness(moonPhase(skyT)), lun.alt, gloomEff) + (omen ? omen.bioBoost * omen.intensity * 0.7 : 0));
     this.foam.setLight(Math.min(1, sol.dayness
       + 0.5 * sol.nightness * moonBrightness(moonPhase(skyT)) * Math.max(0, lun.alt)));
     if (this.gfxQuality === 'fine') {
@@ -3559,7 +3624,8 @@ class Game {
     let showLat = ll.lat, showLon = ll.lon, showYaw = this.ship.yaw;
     if (zoneId === 'bermuda-triangle') {
       const j = compassJitter(t, triangleDepth(this.zone.dist, this.zone.r));
-      showLat += j.dLat; showLon += j.dLon; showYaw += j.dYaw;
+      const jm = relicBonuses(this.relics).triangleJitterMult;
+      showLat += j.dLat * jm; showLon += j.dLon * jm; showYaw += j.dYaw * jm;
     }
     this.hud.latlon.textContent =
       `${Math.abs(showLat).toFixed(2)}\u00b0${showLat >= 0 ? 'N' : 'S'} `
@@ -3602,6 +3668,7 @@ class Game {
       const ll = worldToLatLon(s.x, s.z);
       return { lat: ll.lat, lon: ll.lon, yaw: s.yaw, type: s.type };
     });
+    this.maps.rumourMarks = chartRumourMarks(this.mythRumours);
     this.maps.update(showLat, showLon, showYaw, this.treasureMap, sailMarks);
     this.spyglass?.update(t, this.camera, this.ship, this.merchants.live, this.legendFx?.dutchman || null);
     this.parley?.update();

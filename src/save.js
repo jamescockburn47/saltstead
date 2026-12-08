@@ -76,6 +76,10 @@ export function snapshotSave(ship, skyT, loot = {}) {
     checkpoint: acceptVoyage(loot.checkpoint),
     checkpointName: typeof loot.checkpointName === 'string' ? loot.checkpointName.slice(0, 80) : 'Voyage departure',
     checkpointReturn: !!loot.checkpointReturn,
+    relics: Array.isArray(loot.relics) ? loot.relics.filter(x => typeof x === 'string').slice(0, 16) : [],
+    mythRumours: loot.mythRumours && typeof loot.mythRumours === 'object' ? loot.mythRumours : {},
+    portMemory: loot.portMemory && typeof loot.portMemory === 'object' ? loot.portMemory : {},
+    crewTraits: Array.isArray(loot.crewTraits) ? loot.crewTraits.filter(x => typeof x === 'string').slice(0, 24) : [],
   };
 }
 
@@ -133,6 +137,10 @@ function acceptVoyage(meta) {
     starter: acceptStarter(meta.starter),
     story: acceptStory(meta.story, meta.won),
     diveCounts: acceptDiveCounts(meta.diveCounts),
+    relics: Array.isArray(meta.relics) ? meta.relics.filter(x => typeof x === 'string').slice(0, 16) : [],
+    mythRumours: meta.mythRumours && typeof meta.mythRumours === 'object' ? meta.mythRumours : {},
+    portMemory: meta.portMemory && typeof meta.portMemory === 'object' ? meta.portMemory : {},
+    crewTraits: Array.isArray(meta.crewTraits) ? meta.crewTraits.filter(x => typeof x === 'string').slice(0, 24) : [],
   };
 }
 

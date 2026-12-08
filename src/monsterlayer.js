@@ -14,6 +14,7 @@ import {
   KRAKEN_ARMS, ARM_SEGS, tentacleSpine, slamPhase,
   dragonAlt, DRAGON_STOOP, wingBeat, circleFire,
 } from './monsters.js';
+import { leviathanArches } from './myth-mechanics.js';
 
 const KRAKEN_SKIN = new THREE.MeshPhongMaterial({ color: 0x4a3a4e, shininess: 44 });
 const KRAKEN_UNDER = new THREE.MeshPhongMaterial({ color: 0x8a6a72, shininess: 30 });
@@ -34,6 +35,16 @@ function buildTentacle() {
       s % 2 ? KRAKEN_UNDER : KRAKEN_SKIN); // banded, the way a wet arm catches light
     seg.position.y = segLen / 2;
     pivot.add(seg);
+    // Double row of pale wet suckers along the inner gripping face of the tentacle.
+    if (s > 0 && s < ARM_SEGS - 1) {
+      const sr = Math.max(0.08, rBot * 0.28);
+      for (const side of [-1, 1]) {
+        const sucker = new THREE.Mesh(new THREE.CylinderGeometry(sr, sr * 0.8, sr * 0.7, 7), KRAKEN_UNDER);
+        sucker.rotation.x = Math.PI / 2;
+        sucker.position.set(side * rBot * 0.35, segLen * 0.5, -(rBot * 0.85));
+        pivot.add(sucker);
+      }
+    }
     if (carrier !== g) pivot.position.y = segLen;
     carrier.add(pivot);
     segs.push(pivot);
@@ -66,6 +77,9 @@ function buildKrakenHead() {
     new THREE.MeshPhongMaterial({ color: 0x0a0a10, flatShading: true }));
   pupil.position.set(1.05, 1.0, 2.35);
   g.add(white, pupil);
+  const eyeGlow = new THREE.PointLight(0xe8c47a, 2.2, 42, 1.5);
+  eyeGlow.position.set(1.2, 1.4, 2.6);
+  g.add(eyeGlow);
   return g;
 }
 
@@ -98,6 +112,19 @@ export class MonsterLayer {
     this.welshDragon = buildDragon();
     this.roc = buildRoc(); this.roc.group.visible=false; scene.add(this.roc.group);
     this.leviathanHead=buildLeviathanHead(); this.leviathanHead.visible=false; scene.add(this.leviathanHead);
+    // Distinct coiled breaching sea-serpent arches + steam plumes for Leviathan.
+    this.leviathanCoils = [];
+    const coilSkin = new THREE.MeshPhongMaterial({ color: 0x355854, shininess: 60 });
+    const steamMat = new THREE.MeshBasicMaterial({ color: 0xe6f8f5, transparent: true, opacity: 0.45, depthWrite: false });
+    for (let i = 0; i < 4; i++) {
+      const cg = new THREE.Group();
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(4.6, 1.25, 10, 18, Math.PI), coilSkin);
+      arch.rotation.y = Math.PI / 2;
+      const steam = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 8), steamMat);
+      steam.position.set(0, 5.2, 0); steam.scale.set(1.3, 1.8, 1.3);
+      cg.add(arch, steam); cg.visible = false; scene.add(cg);
+      this.leviathanCoils.push({ group: cg, steam });
+    }
     this.dragon = this.welshDragon;
     this.dragon.group.visible = false;
     scene.add(this.dragon.group);
@@ -137,7 +164,7 @@ export class MonsterLayer {
           : 0.35 + 0.2 * Math.sin(t * 4 + i * 1.7);
         arm.churn.position.set(ax, wy + 0.14, az);
         arm.churn.material.opacity = boil;
-        const cs = rising ? 1 + 0.5 * Math.sin(t * 3.1 + i) : 1.2;
+        const cs = rising ? 1 + 0.5 * Math.sin(t * 3.1 + i) : 1.2 + (slamPhase(t, i) > 0.65 ? 1.35 : 0);
         arm.churn.scale.set(cs, cs, 1);
       }
       if (!alive) continue;
@@ -163,6 +190,17 @@ export class MonsterLayer {
     if(this.leviathanHead.visible) {
       this.leviathanHead.position.set(sx+22, waveHeight(sx+22,sz,t)-1+Math.sin(t*.8),sz);
       this.leviathanHead.rotation.y=-Math.PI/2;
+    }
+    const coils = active && zoneId === 'leviathan' ? leviathanArches(t, sx, sz, hullLen) : [];
+    for (let i = 0; i < this.leviathanCoils.length; i++) {
+      const c = this.leviathanCoils[i];
+      const pose = coils[i];
+      c.group.visible = !!pose;
+      if (!pose) continue;
+      c.group.position.set(pose.x, waveHeight(pose.x, pose.z, t) + pose.yOffset, pose.z);
+      c.group.rotation.set(pose.pitch, pose.yaw, 0);
+      c.steam.visible = pose.steam;
+      if (pose.steam) c.steam.position.y = 4.6 + Math.sin(t * 4 + i) * 1.1;
     }
     this.krakenHead.visible = eyeOn;
     if (eyeOn) {

@@ -22,6 +22,16 @@ export class LegendWhale {
       for(let i=0;i<4;i++) {
         const scar=ball(s*(1.8+i*.3),1.8-i*.3,8+i*.5,.1,.11,1.6,dark); scar.rotation.y=s*.35;
       }
+      // Rusted broken harpoon shafts & trailing hemp ropes embedded in Mocha Dick's flanks.
+      const iron=new THREE.MeshPhongMaterial({color:0x3f322a,shininess:22});
+      const rope=new THREE.MeshPhongMaterial({color:0xa89268});
+      for(let h=0;h<2;h++) {
+        const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.06,.08,3.6,6),iron);
+        shaft.position.set(s*(2.7-h*.4),2.1+h*.3,3-h*4.5); shaft.rotation.set(-.5,0,s*.55);
+        const line=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,5.2,5),rope);
+        line.position.set(s*(3.4-h*.4),1.4+h*.2,0.5-h*4.5); line.rotation.x=Math.PI/2.2;
+        this.group.add(shaft, line);
+      }
     }
     const spoutMaterial=new THREE.MeshBasicMaterial({color:0xe3ffff,transparent:true,opacity:.65,depthWrite:false});
     this.spout=new THREE.Group(); this.group.add(this.spout);

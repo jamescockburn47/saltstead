@@ -73,9 +73,18 @@ export function buildLegendScenery(id) {
     moving.push({kind:'spray',object:g});
   }
   if(['corryvreckan','maelstrom','charybdis'].includes(id)) {
-    // Each arm is a broken spiral: rotation is visible, unlike uniform rings.
+    // Recessed dark vortex funnel + tiered whitewater spirals + circling driftwood timbers.
     const g=new THREE.Group(); root.add(g);
     const radius=ZONE_R[id];
+    const vortexGeo=new THREE.CylinderGeometry(radius*0.24, radius*0.03, 18, 36, 1, true);
+    const vortexMat=new THREE.MeshPhongMaterial({color:0x071822,emissive:0x02080d,shininess:90,side:THREE.DoubleSide,transparent:true,opacity:0.9});
+    const funnel=new THREE.Mesh(vortexGeo,vortexMat); funnel.position.y=-8.8; g.add(funnel);
+    for(const [rr,yy] of [[radius*0.24,-0.2],[radius*0.16,-3.2],[radius*0.09,-6.4]]) ring(rr,rr*0.14,yy,foam,g);
+    for(let d=0;d<8;d++) {
+      const a=d*Math.PI/4, dr=radius*(0.28+0.32*(d%3)/2);
+      const timber=art.box(Math.sin(a)*dr,0.15,Math.cos(a)*dr,0.6,0.35,4.2,wood,g);
+      timber.rotation.y=a+Math.PI/2; timber.rotation.z=0.14;
+    }
     for(let a=0;a<6;a++) {
       const pts=[];
       for(let i=0;i<60;i++) { const u=i/59,r=radius*(.12+u*.83),ang=a*Math.PI/3+u*3;

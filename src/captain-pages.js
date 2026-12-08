@@ -2,6 +2,7 @@ import { careerStatus } from './career.js';
 import { portsFor, portAccess, servicePlace } from './port-policy.js';
 import { nextHull } from './shipyard.js';
 import { PRIZE_CREW } from './fleet.js';
+import { relicSummaryLines } from './myth-relics.js';
 const n=value=>Number(value||0).toFixed(1);
 const minutes=s=>Number.isFinite(s)?`${Math.floor(s/60)} min`:'—';
 const action=(label,run,disabled=false)=>({label,run,disabled});
@@ -19,6 +20,7 @@ export function captainPage(g,tab){
         {title:'Passage estimate',rows:[['Destination',g.course?.label||'No course laid'],['Estimated time',minutes(f.etaSeconds)],['Supply outlook',f.status==='no-route'?'Lay a checked route first':f.status==='safe'?'Stores and reserve aboard':f.status==='tight'?'Little reserve on arrival':'Restock or break the passage'],['Food endurance',minutes(r.endurance.foodSeconds)],['Water endurance',minutes(r.endurance.waterSeconds)]],text:'Estimates include present hull and crew condition, wind and the charted sea route. Encounters, weather changes and time at the fishing grounds can extend a passage.'},
         ...(v.quarryPilot?.id?[{title:'Tracked quarry under the lookout',text:'The lookout updates a safe intercept while the quarry remains in sight. Lost sight or unsafe water stops the pursuit. Press C to cancel the chase or T to take the helm; firing and grappling remain the captain’s decisions.'}]:[]),
         {title:'Around your ship',text:g.hullDef.below?'Go below through the hatch: the cabin holds your charts and research, with stores, mess and carpenter’s bench forward. Walk to a station and press E.':'Your voyage chest keeps the papers on deck. Larger hulls add a walkable cabin and working spaces below.',actions:[action(g.hullDef.below?'Visit the cabin':'Return to the deck',()=>{g.commandDesk.hide();if(g.hullDef.below&&g.mode!=='below')g.goBelow();})]},
+        {title:'Mythic Relics & Trophies',text:g.relics?.length?relicSummaryLines(g.relics).join(' · '):'No mythic relics mounted yet. Conquer or survive legends across the oceans to earn visible ship trophies and lasting perks.'},
       ]};
   }
   if(tab==='stores'){

@@ -27,6 +27,7 @@ export function updateLegendActions(g, dt, zoneId, nightness) {
         const cargo = zoneId === 'ryugu' ? 'pearls from the Dragon Palace' : 'Spanish silver';
         g.say(`Divers aboard — ${pay} gold worth of ${cargo}. Further dives yield less.`, 7);
         g.logEvent(`Raised ${cargo}: ${pay} doubloons`);
+        if (zoneId === 'ryugu' && g.grantRelic) g.grantRelic('ryugu-pearl');
         g.storyRuntime.award({site: zoneId, action: 'dive'}); g.persist();
       }
     }
@@ -54,6 +55,7 @@ export function updateLegendActions(g, dt, zoneId, nightness) {
       g.say(room ? 'A SELKIE signs your articles — a master sailor and a covenant with the northern sea.'
         : 'Your berths are full. The SELKIE entrusts her sealskin promise to your captain instead.', 10);
       g.logEvent('Earned the Selkie covenant at anchor by night');
+      if (g.grantRelic) g.grantRelic('selkie-covenant');
       g.storyRuntime.award({site: zoneId, action: 'recruited'}); g.persist();
     }
   } else g.selkieDwell = 0;
