@@ -847,7 +847,14 @@ class Game {
   toggleSpyglass() {
     if (this.portui?.open || this.maps?.worldOpen || this.logui?.open || this.starchart?.open || this.crewChat?.open || this.mode === 'below' || this.adventure?.active) return;
     const on = this.spyglass.toggle();
-    if (on) this.say('Brass spyglass raised — scan the horizon to read flags, guns & cargo.', 3);
+    if (on) {
+      this._preSpyPitch = this.cam.pitch;
+      this.cam.pitch = 0.03; // raise the spyglass smoothly toward the horizon
+      this.say('Brass spyglass raised — scan the horizon to read flags, guns & cargo.', 3);
+    } else if (Number.isFinite(this._preSpyPitch)) {
+      this.cam.pitch = this._preSpyPitch;
+      this._preSpyPitch = null;
+    }
   }
   toggleLashHelm() {
     this.helmLashed = !this.helmLashed;

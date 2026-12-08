@@ -80,7 +80,7 @@
 }
 #spyglassbtn, #hailbtn {
   position: fixed;
-  z-index: 22;
+  z-index: 8;
   background: rgba(16, 30, 40, 0.84);
   color: #f4e6c4;
   border: 1px solid #b89858;

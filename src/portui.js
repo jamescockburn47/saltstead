@@ -96,7 +96,7 @@ export class PortUI {
         ? `The shipwright \u2014 a ${next.name.toUpperCase()} runs ${price} doubloons${credit ? ` (${credit} earned credit applied)` : ''} (you\u2019re short)`
         : `Build a ${next.name.toUpperCase()} \u2014 ${price} doubloons ${credit ? `(${credit} earned credit applied) ` : ''}`
           + `(${next.guns} guns a side \u00b7 ${next.berths} berths \u00b7 faster, but she draws deep)`;
-    this.status.textContent = `${gold} doubloons in the chest \u00b7 ${crew} hands aboard`
+    this.status.textContent = `${gold} doubloons in the chest \u00b7 ${crew} ${crew === 1 ? 'hand' : 'hands'} aboard`
       + (fleetSize ? ` \u00b7 ${fleetSize} prize${fleetSize > 1 ? 's' : ''} astern` : '');
     const chapter = storyHaven(port.id, story);
     this.pitch.textContent = (port.pitch || '') + (chapter ? ` ${chapter.name}: ${chapter.proofs}/2 proofs. ${chapter.pitch} F2 opens the atlas journal.` : '');
