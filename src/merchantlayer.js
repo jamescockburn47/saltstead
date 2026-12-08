@@ -235,7 +235,7 @@ export class MerchantLayer {
 
   contacts() {
     const out = [];
-    for (const e of this.live.values()) out.push({ x: e.m.x, z: e.m.z });
+    for (const e of this.live.values()) out.push({ x: e.m.x, z: e.m.z, type: e.m.type, routed: !!e.m.routed });
     return out;
   }
 

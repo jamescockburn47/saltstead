@@ -63,7 +63,10 @@ import { HARBOURED } from './harbour.js';
 import { decide as helmWatch, PILOT_R, stormLookout } from './helmwatch.js';
 import { RESCUE_R, GRATITUDE } from './survivors.js';
 import { HULLS, hullById, nextHull, prevHull, buyHull } from './shipyard.js';
-import { sailPower, wrapAngle, optimalTrim, tackSign, IRONS, crewRudder } from './sailing.js';
+import { sailPower, wrapAngle, optimalTrim, trimEfficiency, tackSign, IRONS, crewRudder } from './sailing.js';
+import { effectiveEncounterDist, watchMultiplier, nextWatchLevel, paceReadout, helmAnnouncement, formatEta } from './voyage-pace.js';
+import { regionAt, nearestCurrentName, routeEtaSeconds } from './ocean-regions.js';
+import { SeaSignsLayer } from './sea-signslayer.js';
 import { waveHeight } from './waves.js';
 import { TerrainLayer } from './terrain.js';
 import { HarbourLayer } from './harbourlayer.js';
@@ -309,6 +312,8 @@ class Game {
     this.wildlife = new WildlifeLayer(this.scene);
     this.flock = new FlockLayer(this.scene);
     this.flotsam = new FlotsamLayer(this.scene); // the sea's own post (flotsam.js)
+    this.seaSigns = new SeaSignsLayer(this.scene);
+    this.watchLevel = 1; this.keepWay = false; this.helmVoiceState = null; this.lastHelmOrder = null; this.lastRegion = null;
     this.fleet = new FleetLayer(this.scene);
     this.fleet.restore(this.savedFleet, this.ship.x, this.ship.z, this.ship.yaw, save?.v2?.prizes);
     this.lastPrizeId = null; // the stripped hull still alongside (capture window)
@@ -428,6 +433,8 @@ class Game {
       if (e.code === 'KeyZ' && !e.repeat) this.toggleEye();
       if (e.code === 'Digit1' && !e.repeat) this.callDispute(1);
       if (e.code === 'Digit2' && !e.repeat) this.callDispute(2);
+      if (e.code === 'Period' && !e.repeat) this.cycleWatchPace();
+      if (e.code === 'Comma' && !e.repeat) this.toggleKeepWay();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     this.dragging = false;
@@ -470,8 +477,16 @@ class Game {
       guns: document.getElementById('guns'),
       damage: document.getElementById('shipdamage'),
       shipname: document.getElementById('shipname'),
+      trimOpt: document.getElementById('trimopt'),
+      courseTick: document.getElementById('coursetick'),
+      tackTick: document.getElementById('tacktick'),
+      paceControls: document.getElementById('pacecontrols'),
+      watchBtn: document.getElementById('watchbtn'),
+      keepWayBtn: document.getElementById('keepwaybtn'),
     };
     this.hud.shipname.textContent = shipLabel(this.shipName, this.hullDef, this.fac.tag);
+    this.hud.watchBtn?.addEventListener('click', () => this.cycleWatchPace());
+    this.hud.keepWayBtn?.addEventListener('click', () => this.toggleKeepWay());
     this.combatPrompt = createCombatPrompt(document.body);
     this.combatPrompt.root.classList.add('hud');
 
@@ -792,6 +807,18 @@ class Game {
   }
 
   say(text, secs = 5) { this.toast = { text, until: this.t + secs }; }
+  cycleWatchPace() {
+    this.watchLevel = nextWatchLevel(this.watchLevel);
+    if (this.watchLevel > 1 && (!this.course || this.crew < 1)) {
+      this.say('Stand Watch needs a plotted chart course (M) and at least one hand at the helm.', 5);
+      this.watchLevel = 1; return;
+    }
+    this.say(this.watchLevel > 1 ? `Stand Watch ×${this.watchLevel} — time accelerates on calm blue-water legs.` : 'Standard watch pace (×1).', 4);
+  }
+  toggleKeepWay() {
+    this.keepWay = !this.keepWay;
+    this.say(this.keepWay ? 'Keep Way — passing neutral sails abeam will not slow blue-water travel.' : 'Hailing watch restored — slowing for nearby sails.', 4);
+  }
 
   // one page line in the ship's log, stamped with watch + position
   logEvent(text) {
@@ -2477,8 +2504,18 @@ class Game {
         const wantTrim = this.wind.speed > REEF_WIND
           ? Math.min(order.trim, REEF_TRIM) : order.trim;
         this.ship.trim += (wantTrim - this.ship.trim) * Math.min(1, dt * (sheets >= 1 ? 1.2 : 0.15));
+        this.lastHelmOrder = order;
+        const llNow = worldToLatLon(this.ship.x, this.ship.z);
+        const call = helmAnnouncement(this.helmVoiceState, {
+          active: true, tacking: order.tacking,
+          tackSign: wrapAngle((order.heading ?? this.ship.yaw) - this.wind.from),
+          set, currentName: nearestCurrentName(llNow.lat, llNow.lon),
+        });
+        this.helmVoiceState = call.state;
+        if (call.text) this.say(call.text, 5);
       }
     } else if (this.aground || this.helmStopped) {
+      this.lastHelmOrder = null; this.helmVoiceState = null;
       // beached with nobody at the tiller: she STAYS beached — no lashed
       // tiller quietly walking her off the sand while the captain's forward
       this.ship.rudder *= 1 - Math.min(1, dt * 2);
@@ -2768,10 +2805,18 @@ class Game {
     // never sets shipSighted or wakes the lookout.
     const whaleDist = this.wildlife.whaleDist(this.ship.x, this.ship.z);
     let gait = encounterGait(gaitFactor(this.overLand ? 0 : this.coastDist),
-      Math.min(contactDist, whaleDist));
+      Math.min(effectiveEncounterDist(this.ship, allContacts, this.fac.hostileType, this.keepWay), whaleDist));
     // a cyclone's outer band is the fastest water afloat (storms.js): the
     // captain's gamble multiplies the current itself
     gait *= stormBandAt(this.ship.x, this.ship.z, skyT);
+    const activeWatch = watchMultiplier(this.watchLevel, {
+      course: this.course, crew: this.crew, gait, weatherState: this.weatherState,
+      contactDist, kraken: !!this.kraken, aground: this.aground, overLand: this.overLand,
+      inBattle: !!this.adventure?.battle,
+    });
+    if (this.watchLevel > 1 && activeWatch === 1 && contactDist < 900) this.watchLevel = 1;
+    gait *= activeWatch;
+    this.activeWatchScale = activeWatch;
     this.shipSighted = contactDist < ENCOUNTER_FAR;
     this.lastGait = gait; // the crew's brains tell the truth about the current
 
@@ -3154,7 +3199,8 @@ class Game {
     this.shipGroup.rotation.set(att.pitch, this.ship.yaw, att.roll + heel + brkRoll);
     this.shipGroup.updateMatrixWorld(true);
     this.mooringLines.update(this);
-    this.setSail(this.ship.yaw, this.ship.trim, this.wind.from, power, furled);
+    const trimEff = furled ? 1 : trimEfficiency(rel, this.ship.trim);
+    this.setSail(this.ship.yaw, this.ship.trim, this.wind.from, power, furled, trimEff, t);
     this.setHelm(this.ship.rudder); // the wheel spins / the tiller sweeps
 
     // the sweeps pull: stroke the banks while she rows, rest them at the
@@ -3347,6 +3393,9 @@ class Game {
     const lun = lunarState(skyT);
     const glit = glitterSource(sol, lun, moonBrightness(moonPhase(skyT)));
     const skyLL = worldToLatLon(this.ship.x, this.ship.z);
+    this.lastRegion = regionAt(skyLL.lat, skyLL.lon);
+    this.ocean.setRegion(this.lastRegion);
+    this.seaSigns.update(t, this.ship.x, this.ship.z, this.wind.from, this.wind.speed, this.coastDist, this.gloom, sol.nightness);
     // in the Triangle the fog closes in whatever the forecast says
     const gloomEff = zoneId === 'bermuda-triangle'
       ? Math.max(this.gloom, TRIANGLE_GLOOM)
@@ -3431,6 +3480,12 @@ class Game {
       : (this.oars && !this.anchorDown)
       ? 'Under sweeps' : POS_NAMES.find(([a]) => Math.abs(rel) <= a)[1];
     this.hud.trim.style.width = (this.ship.trim * 100).toFixed(0) + '%';
+    if (this.hud.trimOpt) {
+      const showOpt = !furled && Math.abs(rel) > IRONS;
+      this.hud.trimOpt.style.display = showOpt ? 'block' : 'none';
+      if (showOpt) this.hud.trimOpt.style.left = `${(optimalTrim(rel) * 100).toFixed(0)}%`;
+      this.hud.trim.style.background = furled ? '#8ea0ab' : trimEff >= 0.88 ? '#8fd6a0' : trimEff >= 0.65 ? '#e8c46a' : '#e07a5f';
+    }
     // in first person the camera IS the target — the compass reads the
     // orbit yaw directly (same value the orbit derives geometrically)
     const camYaw = this.fpv && this.mode !== 'below' ? this.cam.yaw
@@ -3440,6 +3495,19 @@ class Game {
     this.hud.windArrow.style.transform =
       `rotate(${(-(windTo - camYaw) * 180 / Math.PI).toFixed(1)}deg)`;
     this.hud.windSpeed.textContent = this.wind.speed.toFixed(0);
+    if (this.hud.courseTick) {
+      if (this.course) {
+        const cBear = Math.atan2(dxWrap(this.ship.x, this.course.x), this.course.z - this.ship.z);
+        this.hud.courseTick.style.display = 'block';
+        this.hud.courseTick.style.transform = `rotate(${(-(cBear - camYaw) * 180 / Math.PI).toFixed(1)}deg)`;
+      } else this.hud.courseTick.style.display = 'none';
+    }
+    if (this.hud.tackTick) {
+      if (this.lastHelmOrder?.tacking && Number.isFinite(this.lastHelmOrder.heading)) {
+        this.hud.tackTick.style.display = 'block';
+        this.hud.tackTick.style.transform = `rotate(${(-(this.lastHelmOrder.heading - camYaw) * 180 / Math.PI).toFixed(1)}deg)`;
+      } else this.hud.tackTick.style.display = 'none';
+    }
     const ll = worldToLatLon(this.ship.x, this.ship.z);
     // in the Bermuda Triangle the INSTRUMENTS lie: the numbers drift, the
     // charts put the ship where she is not, the heading arrow swims
@@ -3451,12 +3519,35 @@ class Game {
     this.hud.latlon.textContent =
       `${Math.abs(showLat).toFixed(2)}\u00b0${showLat >= 0 ? 'N' : 'S'} `
       + `${Math.abs(showLon).toFixed(2)}\u00b0${showLon >= 0 ? 'E' : 'W'}`;
-    this.hud.gait.style.display = (gait > 1.3 || this.shipSighted) ? 'block' : 'none';
-    if (this.shipSighted) {
+
+    const eta = routeEtaSeconds(this.ship, this.route, this.routeLeg, this.ship.speed, gait);
+    const pace = paceReadout({
+      gait, watchScale: this.activeWatchScale || 1, shipSighted: this.shipSighted,
+      keepWay: this.keepWay, etaSeconds: eta?.seconds ?? null, regionName: this.lastRegion?.name || '',
+    });
+    this.hud.gait.style.display = pace.visible ? 'block' : 'none';
+    if (pace.visible) this.hud.gait.textContent = pace.label;
+    if (this.hud.paceControls) {
+      this.hud.paceControls.style.display = pace.visible ? 'flex' : 'none';
+      if (this.hud.watchBtn) {
+        this.hud.watchBtn.textContent = `Watch ×${this.activeWatchScale || 1}`;
+        this.hud.watchBtn.classList.toggle('active', (this.activeWatchScale || 1) > 1);
+      }
+      if (this.hud.keepWayBtn) this.hud.keepWayBtn.classList.toggle('active', this.keepWay);
+    }
+    this.maps.routeEtaText = eta ? formatEta(eta.seconds) : '';
+    this.maps.regionName = this.lastRegion?.name || '';
+    const wantFov = (this.spyglass?.active ? this.spyglass.fov : 62) + (this.spyglass?.active ? 0 : pace.fovBoost);
+    if (Math.abs(this.camera.fov - wantFov) > 0.05) {
+      this.camera.fov += (wantFov - this.camera.fov) * Math.min(1, dt * 6);
+      this.camera.updateProjectionMatrix();
+      this.ocean.setLens(this.camera.fov, this.renderer.domElement.height);
+    }
+    if (false) { // retired inline gait block
       this.hud.gait.textContent = gait > 1.3
         ? `SAIL HO \u2014 current slackens \u00d7${gait.toFixed(1)}`
         : 'SAIL HO \u2014 hailing speed';
-    } else if (gait > 1.3) {
+    } else if (false) {
       this.hud.gait.textContent = `OPEN SEA \u2014 fair current \u00d7${gait.toFixed(1)}`;
     }
     this.hud.legend.style.display = this.zone ? 'block' : 'none';

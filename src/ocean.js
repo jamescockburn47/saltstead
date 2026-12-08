@@ -181,6 +181,8 @@ export class Ocean {
       // parked far away until the first bake lands: everywhere reads as
       // outside the map, i.e. open sea — never "on the beach"
       uCoastC: { value: new THREE.Vector2(1e9, 1e9) },
+      uWaterTint: { value: new THREE.Vector3(1, 1, 1) },
+      uScatterTint: { value: new THREE.Vector3(0.10, 0.42, 0.40) },
     };
     const mat = new THREE.MeshPhongMaterial({
       color: 0x175a7d,
@@ -270,6 +272,7 @@ vec2 oCoastGradW(vec2 p) {
         + 'uniform sampler2D uWakeMap;\nuniform vec2 uWakeC;\n'
         + 'uniform sampler2D uCoastMap;\nuniform vec2 uCoastC;\n'
         + 'uniform vec2 uWindDir;\n'
+        + 'uniform vec3 uWaterTint;\nuniform vec3 uScatterTint;\n'
         + 'varying vec3 vWPos;\nvarying float vVDist;\n'
         + `const float O_MAXHL = ${MAX_SWELL_HEIGHT.toFixed(4)};\n`
         + `const float O_MAXHS = ${MAX_CHOP_HEIGHT.toFixed(4)};\n`
@@ -498,8 +501,9 @@ vec2 oCoastGradW(vec2 p) {
   }
   // crests pass light: looking through high water toward the sun finds
   // green glass (cheap subsurface scatter — reads huge, costs nothing)
+  diffuseColor.rgb *= uWaterTint;
   float oToward = max(0.0, dot(vec3(-oV.x, 0.35, -oV.z), uSunDirW));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.40),
+  diffuseColor.rgb = mix(diffuseColor.rgb, uScatterTint,
     oCrest * oCrest * oToward * uScatter);
   // foam takes the scene light like everything else: tinted BEFORE lighting;
   // capped short of pure white so the sea always shows through the lace. The
@@ -681,6 +685,17 @@ vec2 oCoastGradW(vec2 p) {
   setCoastMap(layer) {
     this.uniforms.uCoastMap.value = layer.texture;
     this.uniforms.uCoastC.value = layer.uvCenter;
+  }
+
+  // Regional ocean tinting (Caribbean turquoise, North Atlantic slate, etc.).
+  setRegion(region) {
+    if (!region) {
+      this.uniforms.uWaterTint.value.set(1, 1, 1);
+      this.uniforms.uScatterTint.value.set(0.10, 0.42, 0.40);
+      return;
+    }
+    this.uniforms.uWaterTint.value.set(region.waterTint[0], region.waterTint[1], region.waterTint[2]);
+    this.uniforms.uScatterTint.value.set(region.scatterRgb[0], region.scatterRgb[1], region.scatterRgb[2]);
   }
 
   // glit: lightrig.glitterSource() — { dir, ax, az, low, amp, moon }. This

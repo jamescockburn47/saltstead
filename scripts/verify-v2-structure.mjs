@@ -25,6 +25,7 @@ const PURE_MODULES = [
   'crew-recovery.js', 'harbour-manoeuvre.js', 'harbour-physics.js', 'harbour-water.js',
   'helm-pilot.js', 'port-policy.js', 'port.js', 'quarry-pilot.js',
   'sea-engagements.js', 'signal-rules.js', 'signal-runtime.js', 'traffic-profile.js', 'voyage-v2-state.js',
+  'ocean-regions.js', 'voyage-pace.js',
 ];
 const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 const hasForbidden = s => /\bfrom\s+['"]three['"]|\bTHREE\b|\bwindow\b|\bdocument\b|\blocalStorage\b/.test(stripComments(s));

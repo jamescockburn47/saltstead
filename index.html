@@ -24,7 +24,16 @@
     #panel { top: 64px; left: 14px; font-size: 14px; line-height: 1.7; padding: 8px 16px 10px 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(6,16,24,.46) 0%, rgba(6,16,24,.18) 80%, transparent 100%); }
     #panel .label { opacity: .6; font-size: 11px; letter-spacing: 1px; }
     #speed { font-size: 22px; }
-    #trimbar { width: 120px; height: 8px; background: rgba(255,255,255,.18);
+    #trimbar { position: relative; width: 120px; height: 8px; background: rgba(255,255,255,.18);
+      border-radius: 4px; overflow: hidden; margin-top: 2px; }
+    #trimopt { position: absolute; top: 0; bottom: 0; width: 3px; background: #9ef5b8; box-shadow: 0 0 4px rgba(158,245,184,.9); left: 50%; transform: translateX(-50%); display: none; }
+    .dial-tick { position: absolute; inset: 0; pointer-events: none; display: none; }
+    .dial-tick::before { content: ''; position: absolute; top: -5px; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-left: 5px solid transparent; border-right: 5px solid transparent; }
+    #coursetick::before { border-bottom: 8px solid #e8c46a; }
+    #tacktick::before { border-bottom: 7px solid #7fe2f0; }
+    #pacecontrols { display: none; gap: 6px; margin-top: 5px; pointer-events: auto; }
+    #pacecontrols button { background: rgba(14,28,38,.78); color: #d8f2e2; border: 1px solid rgba(143,214,160,.55); border-radius: 4px; padding: 2px 7px; font: 11px Georgia, serif; letter-spacing: .5px; cursor: pointer; }
+    #pacecontrols button.active { background: rgba(64,126,92,.72); border-color: #aef2c4; color: #fff; }
       border-radius: 4px; overflow: hidden; margin-top: 2px; }
     #trimfill { height: 100%; width: 50%; background: #e8c46a; transition: background .3s; }
     #winddial { top: 14px; right: 18px; width: 76px; height: 76px; border-radius: 50%;
@@ -287,7 +296,7 @@
     <div class="label" style="margin-top:8px">POINT OF SAIL</div>
     <div id="pointofsail">—</div>
     <div class="label" style="margin-top:8px">MAINSHEET</div>
-    <div id="trimbar"><div id="trimfill"></div></div>
+    <div id="trimbar"><div id="trimfill"></div><div id="trimopt"></div></div>
     <div class="label" style="margin-top:8px">POSITION</div>
     <div id="latlon">—</div>
     <div class="label" style="margin-top:8px">DOUBLOONS</div>
@@ -302,9 +311,12 @@
     <div id="guns" style="font-size:13px">READY — round shot</div>
     <div id="shipdamage" style="display:none; margin-top:8px; color:#d47a6a; font-size:12px; letter-spacing:1px;"></div>
     <div id="gaitbadge" style="display:none; margin-top:10px; color:#8fd6a0; font-size:12px; letter-spacing:1px;"></div>
+    <div id="pacecontrols"><button id="watchbtn" type="button" title="Cycle open-sea watch pace (.)">Watch 1×</button><button id="keepwaybtn" type="button" title="Pass neutral sails without braking (,)">Keep Way</button></div>
     <div id="legendbadge" style="display:none; margin-top:6px; color:#c9a2e8; font-size:12px; letter-spacing:2px;"></div>
   </div>
   <div class="hud" id="winddial">
+    <div class="dial-tick" id="coursetick" title="Plotted course bearing"></div>
+    <div class="dial-tick" id="tacktick" title="Helmsman tack heading"></div>
     <div id="windarrow">⬇</div>
     <div class="ws"><span id="windspeed">7</span> m/s wind</div>
   </div>

@@ -466,6 +466,16 @@ export function buildShip(def = SLOOP, legacyMasts) {
   lantern.visible = false;
   group.add(lantern);
   const setLantern = (on) => { lantern.visible = !!on; };
+  // Masthead wind telltale pennant: crimson ribbon at the main truck pointing
+  // straight down the apparent wind so the captain reads wind angle off the stick.
+  const telltalePivot = new THREE.Group();
+  telltalePivot.position.set(0, D.y + mainH + 0.88 * s, mainZ);
+  const ttGeo = new THREE.BufferGeometry();
+  ttGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.14 * s, 0, 0, -0.14 * s, 0, 0, 0, 1.45 * s], 3));
+  ttGeo.computeVertexNormals();
+  const telltale = new THREE.Mesh(ttGeo, new THREE.MeshBasicMaterial({ color: 0xd94436, side: THREE.DoubleSide }));
+  telltalePivot.add(telltale);
+  group.add(telltalePivot);
 
   // the ground tackle: an anchor CATTED at the port bow — shank, stock and
   // flukes, black iron against the strakes. setAnchor(true) lets it go: the
@@ -503,16 +513,20 @@ export function buildShip(def = SLOOP, legacyMasts) {
   // heading, trim [0..1], windFrom -> swing the rigs and belly the sails.
   // Fore-and-aft rigs SWING with the trim; square rigs BRACE — a shallower
   // sweep, yards never fore-and-aft — so the two families move differently.
-  function setSail(heading, trim, windFrom, power, furled = false) {
+  function setSail(heading, trim, windFrom, power, furled = false, trimEff = 1, t = 0) {
+    const luff = furled ? 0 : Math.max(0, (0.76 - trimEff) / 0.66);
+    const windToLocal = (windFrom + Math.PI) - heading;
+    telltalePivot.rotation.y = windToLocal + Math.sin(t * 9.5) * (0.06 + 0.08 * power);
+    telltale.scale.z = 0.75 + 0.35 * Math.min(1, power + 0.2);
     const side = tackSign(heading, windFrom);
     const belly = 0.75 + 0.25 * power;
     for (const r of rigs) {
       r.rig.rotation.y = r.kind === 'square'
         ? side * (0.2 + trim * 0.5)
         : side * trim * 1.15;
-      for (const sail of r.sails) sail.scale.set(1, furled ? .08 : belly * 0.25 + 0.75, 1);
+      for (const sail of r.sails) sail.scale.set(luff > 0.02 ? 1 + Math.sin(t * 27) * luff * 0.09 : 1, furled ? .08 : belly * 0.25 + 0.75, 1);
     }
-    jib.rotation.y = side * (0.15 + trim * 0.5);
+    jib.rotation.y = side * (0.15 + trim * 0.5) + (luff > 0.02 ? Math.sin(t * 25 + 0.8) * luff * 0.14 : 0);
     jib.scale.y = furled ? .08 : 1;
     // the flag streams to leeward, and breathes a little with the wind
     if (flag) {

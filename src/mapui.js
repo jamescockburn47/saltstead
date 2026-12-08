@@ -14,6 +14,7 @@ import {
 import { LEGEND_MARKS } from './legend-sites.js';
 import { SERVICE_PLACES, policyFor, portAccess, servicePlace } from './port-policy.js';
 import { worldToLatLon } from './earth.js';
+import { CURRENTS } from './currents.js';
 
 // Service places come from the access policy so Spithead and all three categories agree.
 const MARKS = LEGEND_MARKS.filter(mark => mark.kind !== 'haven').concat(SERVICE_PLACES);
@@ -102,6 +103,7 @@ export class MapUI {
     this.worldCanvas = this.worldWrap.querySelector('canvas');
     this.worldOpen = false;
     this.faction = 'pirate'; this.career = null;
+    this.showCurrents = true; this.routeEtaText = ''; this.regionName = ''; this.rumourMarks = [];
 
     // the world chart never changes: bake it once
     this.worldImg = globalChartPixels(720, 360);
@@ -351,6 +353,40 @@ export class MapUI {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.localBase, 0, 0, S, S);
     const k = S / this.localView.w;
+    if (this.showCurrents) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(34, 118, 128, 0.42)';
+      ctx.fillStyle = 'rgba(34, 118, 128, 0.55)';
+      ctx.lineWidth = Math.max(1.2, Math.min(2.4, this.worldZoom * 0.8));
+      for (const cur of CURRENTS) {
+        const pts = cur.path.map((pt) => chartXY(pt.lat, pt.lon, view));
+        ctx.beginPath();
+        pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.stroke();
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+          const ang = Math.atan2(b.y - a.y, b.x - a.x);
+          ctx.beginPath();
+          ctx.moveTo(mx + Math.cos(ang) * 5, my + Math.sin(ang) * 5);
+          ctx.lineTo(mx - Math.cos(ang - 0.55) * 5, my - Math.sin(ang - 0.55) * 5);
+          ctx.lineTo(mx - Math.cos(ang + 0.55) * 5, my - Math.sin(ang + 0.55) * 5);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    for (const r of this.rumourMarks || []) {
+      const p = chartXY(r.lat, r.lon, view);
+      if (p.x < -120 || p.x > W + 120 || p.y < -120 || p.y > H + 120) continue;
+      const radPx = Math.max(10, (r.radiusDeg || 2.2) * ppd);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(138, 48, 34, 0.65)'; ctx.fillStyle = 'rgba(180, 96, 54, 0.10)';
+      ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(p.x, p.y, radPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#6c2419'; ctx.font = 'italic 10px Georgia';
+      ctx.fillText(r.label || 'Here be rumours', p.x + radPx + 4, p.y + 3);
+      ctx.restore();
+    }
     for (const L of MARKS) {
       const p = chartXY(L.lat, L.lon, this.localView);
       if (p.x >= 0 && p.x < LOCAL_N && p.y >= 0 && p.y < LOCAL_N)
@@ -401,6 +437,40 @@ export class MapUI {
       if (x0 + wPx < 0 || x0 > W) continue;
       ctx.drawImage(sheet, x0, y0, wPx, hPx);
     }
+    if (this.showCurrents) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(34, 118, 128, 0.42)';
+      ctx.fillStyle = 'rgba(34, 118, 128, 0.55)';
+      ctx.lineWidth = Math.max(1.2, Math.min(2.4, this.worldZoom * 0.8));
+      for (const cur of CURRENTS) {
+        const pts = cur.path.map((pt) => chartXY(pt.lat, pt.lon, view));
+        ctx.beginPath();
+        pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.stroke();
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+          const ang = Math.atan2(b.y - a.y, b.x - a.x);
+          ctx.beginPath();
+          ctx.moveTo(mx + Math.cos(ang) * 5, my + Math.sin(ang) * 5);
+          ctx.lineTo(mx - Math.cos(ang - 0.55) * 5, my - Math.sin(ang - 0.55) * 5);
+          ctx.lineTo(mx - Math.cos(ang + 0.55) * 5, my - Math.sin(ang + 0.55) * 5);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    for (const r of this.rumourMarks || []) {
+      const p = chartXY(r.lat, r.lon, view);
+      if (p.x < -120 || p.x > W + 120 || p.y < -120 || p.y > H + 120) continue;
+      const radPx = Math.max(10, (r.radiusDeg || 2.2) * ppd);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(138, 48, 34, 0.65)'; ctx.fillStyle = 'rgba(180, 96, 54, 0.10)';
+      ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(p.x, p.y, radPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#6c2419'; ctx.font = 'italic 10px Georgia';
+      ctx.fillText(r.label || 'Here be rumours', p.x + radPx + 4, p.y + 3);
+      ctx.restore();
+    }
     for (const L of MARKS) {
       const p = chartXY(L.lat, L.lon, view);
       if (p.x < -80 || p.x > W + 80 || p.y < -20 || p.y > H + 20) continue;
@@ -444,5 +514,12 @@ export class MapUI {
     const s = chartXY(lat, lon, view);
     this.drawCourse(ctx, s, view);
     drawShip(ctx, s.x, s.y, yaw, 1.4);
+    const cap = this.worldWrap.querySelector('.cap');
+    if (cap) {
+      const parts = [this.regionName || 'World Chart'];
+      if (this.routeEtaText) parts.push(`Course ETA ${this.routeEtaText}`);
+      parts.push('Click water to lay course · Scroll to zoom · Drag to pan · M/Esc to close');
+      cap.textContent = parts.join(' · ');
+    }
   }
 }
