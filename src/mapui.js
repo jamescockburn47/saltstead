@@ -353,40 +353,6 @@ export class MapUI {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.localBase, 0, 0, S, S);
     const k = S / this.localView.w;
-    if (this.showCurrents) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(34, 118, 128, 0.42)';
-      ctx.fillStyle = 'rgba(34, 118, 128, 0.55)';
-      ctx.lineWidth = Math.max(1.2, Math.min(2.4, this.worldZoom * 0.8));
-      for (const cur of CURRENTS) {
-        const pts = cur.path.map((pt) => chartXY(pt.lat, pt.lon, view));
-        ctx.beginPath();
-        pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-        ctx.stroke();
-        for (let i = 0; i < pts.length - 1; i++) {
-          const a = pts[i], b = pts[i + 1], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-          const ang = Math.atan2(b.y - a.y, b.x - a.x);
-          ctx.beginPath();
-          ctx.moveTo(mx + Math.cos(ang) * 5, my + Math.sin(ang) * 5);
-          ctx.lineTo(mx - Math.cos(ang - 0.55) * 5, my - Math.sin(ang - 0.55) * 5);
-          ctx.lineTo(mx - Math.cos(ang + 0.55) * 5, my - Math.sin(ang + 0.55) * 5);
-          ctx.closePath(); ctx.fill();
-        }
-      }
-      ctx.restore();
-    }
-    for (const r of this.rumourMarks || []) {
-      const p = chartXY(r.lat, r.lon, view);
-      if (p.x < -120 || p.x > W + 120 || p.y < -120 || p.y > H + 120) continue;
-      const radPx = Math.max(10, (r.radiusDeg || 2.2) * ppd);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(138, 48, 34, 0.65)'; ctx.fillStyle = 'rgba(180, 96, 54, 0.10)';
-      ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
-      ctx.beginPath(); ctx.arc(p.x, p.y, radPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.setLineDash([]); ctx.fillStyle = '#6c2419'; ctx.font = 'italic 10px Georgia';
-      ctx.fillText(r.label || 'Here be rumours', p.x + radPx + 4, p.y + 3);
-      ctx.restore();
-    }
     for (const L of MARKS) {
       const p = chartXY(L.lat, L.lon, this.localView);
       if (p.x >= 0 && p.x < LOCAL_N && p.y >= 0 && p.y < LOCAL_N)

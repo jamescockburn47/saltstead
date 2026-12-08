@@ -71,26 +71,19 @@ export function leviathanArches(t, sx, sz, hullLen = 14) {
   return arches;
 }
 
-// 4. FLYING DUTCHMAN: emerges dynamically across the player's bow out of storm
-// fog rather than passively circling at a fixed radius.
+// 4. FLYING DUTCHMAN: weaves along a dramatic world-space figure-eight storm
+// circuit inside her Cape waters (with true tangent yaw) so a bold captain
+// can intercept, pull alongside within grappling range, and board her.
 export function dutchmanDynamicPose(t, ship, cape) {
   if (!cape) return null;
-  const distToCape = ship ? Math.hypot(dxWrap(ship.x, cape.x), cape.z - ship.z) : Infinity;
-  // When the captain enters her storm waters, weave dynamically across her bow at ~120–210 m.
-  if (ship && distToCape < cape.r * 1.15) {
-    const sweep = Math.sin(t * 0.19) * 0.85;
-    const ahead = 145 + Math.cos(t * 0.27) * 45;
-    const bear = ship.yaw + sweep;
-    const x = ship.x + Math.sin(bear) * ahead;
-    const z = ship.z + Math.cos(bear) * ahead;
-    const yaw = wrapAngle(ship.yaw + (Math.cos(t * 0.19) >= 0 ? Math.PI * 0.52 : -Math.PI * 0.52));
-    return { x, z, yaw, dynamic: true };
-  }
-  const a = t * (6.5 / (cape.r * 0.7));
-  return {
-    x: cape.x + Math.sin(a) * cape.r * 0.7,
-    z: cape.z + Math.cos(a) * cape.r * 0.7,
-    yaw: a + Math.PI / 2,
-    dynamic: false,
-  };
+  const r = cape.r * 0.62;
+  const w = 6.5 / Math.max(180, r);
+  const a = t * w;
+  const x = cape.x + Math.sin(a) * r;
+  const z = cape.z + Math.sin(a * 2) * (r * 0.45);
+  const vx = Math.cos(a) * r * w;
+  const vz = Math.cos(a * 2) * 2 * (r * 0.45) * w;
+  const yaw = Math.atan2(vx, vz);
+  const nearPlayer = !!(ship && Math.hypot(dxWrap(ship.x, x), z - ship.z) < 420);
+  return { x, z, yaw, dynamic: true, nearPlayer };
 }

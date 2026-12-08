@@ -20,6 +20,7 @@ import { acceptSignalState } from './signal-runtime.js';
 import { acceptV2State } from './voyage-v2-state.js';
 
 const clamp01 = (v, dflt) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : dflt);
+const plainObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype')) : {});
 
 // ---- pure ----
 // loot: { gold, map, lootSeed, crew, fleet, log, banked, won, hull, faction }
@@ -77,8 +78,8 @@ export function snapshotSave(ship, skyT, loot = {}) {
     checkpointName: typeof loot.checkpointName === 'string' ? loot.checkpointName.slice(0, 80) : 'Voyage departure',
     checkpointReturn: !!loot.checkpointReturn,
     relics: Array.isArray(loot.relics) ? loot.relics.filter(x => typeof x === 'string').slice(0, 16) : [],
-    mythRumours: loot.mythRumours && typeof loot.mythRumours === 'object' ? loot.mythRumours : {},
-    portMemory: loot.portMemory && typeof loot.portMemory === 'object' ? loot.portMemory : {},
+    mythRumours: plainObj(loot.mythRumours),
+    portMemory: plainObj(loot.portMemory),
     crewTraits: Array.isArray(loot.crewTraits) ? loot.crewTraits.filter(x => typeof x === 'string').slice(0, 24) : [],
   };
 }
@@ -138,8 +139,8 @@ function acceptVoyage(meta) {
     story: acceptStory(meta.story, meta.won),
     diveCounts: acceptDiveCounts(meta.diveCounts),
     relics: Array.isArray(meta.relics) ? meta.relics.filter(x => typeof x === 'string').slice(0, 16) : [],
-    mythRumours: meta.mythRumours && typeof meta.mythRumours === 'object' ? meta.mythRumours : {},
-    portMemory: meta.portMemory && typeof meta.portMemory === 'object' ? meta.portMemory : {},
+    mythRumours: plainObj(meta.mythRumours),
+    portMemory: plainObj(meta.portMemory),
     crewTraits: Array.isArray(meta.crewTraits) ? meta.crewTraits.filter(x => typeof x === 'string').slice(0, 24) : [],
   };
 }

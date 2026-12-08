@@ -90,7 +90,8 @@ export function omenAt(lat, lon) {
   let best = null;
   for (const l of NON_HAVENS) {
     const c = ZONE_C[l.id] || l;
-    const d = Math.hypot((lat - c.lat) * M_PER_DEG, (lon - c.lon) * M_PER_DEG);
+    const dLon = ((lon - c.lon + 540) % 360) - 180;
+    const d = Math.hypot((lat - c.lat) * M_PER_DEG, dLon * M_PER_DEG);
     const r = ZONE_R[l.id];
     const outer = r + OMEN_REACH;
     if (d > outer) continue;

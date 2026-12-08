@@ -71,15 +71,18 @@ export function effectivePriceAt(portId, good, daySeed = 0) {
   if (!base) return null;
   const ev = portEventFor(portId, daySeed);
   if (ev.good && ev.good === good) {
-    const buy = Math.max(4, Math.round(base.buy * ev.buyMult));
-    const sell = Math.max(2, Math.min(buy - 1, Math.round(base.sell * ev.sellMult)));
-    return { buy, sell: ev.sellMult > 1 ? Math.max(base.sell + 2, Math.round(base.sell * ev.sellMult)) : sell, event: ev };
+    let buy = Math.max(4, Math.round(base.buy * ev.buyMult));
+    const sell = ev.sellMult > 1
+      ? Math.max(base.sell + 2, Math.round(base.sell * ev.sellMult))
+      : Math.max(2, Math.min(buy - 1, Math.round(base.sell * ev.sellMult)));
+    if (sell >= buy) buy = sell + 2; // strictly enforce sell < buy (no same-port gold arbitrage)
+    return { buy, sell, event: ev };
   }
   return { ...base, event: ev };
 }
 
 // Atomic bulk trade: buy or sell up to `qty` crates in one click.
-export function bulkTrade(gold, cargo, portId, good, buying, qty = 1, daySeed = 0) {
+export function bulkTrade(gold, cargo, portId, good, buying, qty = 1, daySeed = 0, minKeep = 0) {
   const prices = effectivePriceAt(portId, good, daySeed);
   if (!prices || !Number.isFinite(gold) || gold < 0) return null;
   const stock = acceptCargo(cargo);
@@ -95,7 +98,8 @@ export function bulkTrade(gold, cargo, portId, good, buying, qty = 1, daySeed = 
     return { gold: gold - n * prices.buy, cargo: stock, moved: n, total: n * prices.buy };
   }
 
-  const n = Math.min(count, stock[good]);
+  const sellable = Math.max(0, stock[good] - Math.max(0, Math.floor(minKeep)));
+  const n = Math.min(count, sellable);
   if (n <= 0) return null;
   stock[good] -= n;
   return { gold: gold + n * prices.sell, cargo: stock, moved: n, total: n * prices.sell };

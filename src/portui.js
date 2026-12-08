@@ -50,7 +50,8 @@ export class PortUI {
   refresh(gold, crew, fleetSize, hull = { rig: 1, hull: 1 }, hullId = 'sloop', port = { kind: 'haven' }, story = null, starter = null, hullAccess = null, prizeAllowed = true, eco = null) {
     const berths = hullById(hullId).berths;
     const rate = fenceRate(port);
-    const sale = sellFleet(fleetSize, crew, berths, rate);
+    const ev = port?.id ? portEventFor(port.id, eco?.daySeed || 0) : null;
+    const sale = sellFleet(fleetSize, crew, berths, rate * (ev?.prizeMult || 1));
     this.btnSell.disabled = fleetSize === 0 || !prizeAllowed;
     this.btnSell.textContent = !prizeAllowed
       ? `Sell prizes \u2014 not settled at a neutral quay (return to a friendly port)`
@@ -64,7 +65,6 @@ export class PortUI {
     this.btnHire.textContent = crew >= berths
       ? `Sign on a hand \u2014 no berths left (${crew}/${berths})`
       : `Sign on a hand \u2014 \u2212${HAND_COST} doubloons (${crew}/${berths} aboard)`;
-    const ev = port?.id ? portEventFor(port.id, eco?.daySeed || 0) : null;
     if (this.eventEl) {
       const spreads = eco?.portMemory && port?.id ? bestTradeSpreads(eco.portMemory, port.id, eco.daySeed || 0, 2) : [];
       const parts = [];

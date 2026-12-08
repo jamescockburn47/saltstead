@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { waveHeight } from './waves.js';
 import { currentAt } from './currents.js';
-import { worldToLatLon, coastDistGame, isLand } from './earth.js';
+import { worldToLatLon, coastDistGame, isLand, wrapX } from './earth.js';
 import { regionAt } from './ocean-regions.js';
 import { unit2 } from './noise.js';
 
@@ -111,7 +111,7 @@ export class SeaSignsLayer {
     let bestD = Infinity, bestYaw = null;
     for (let k = 0; k < 8; k++) {
       const yaw = (k / 8) * Math.PI * 2;
-      const px = sx + Math.sin(yaw) * 450, pz = sz + Math.cos(yaw) * 450;
+      const px = wrapX(sx + Math.sin(yaw) * 450), pz = sz + Math.cos(yaw) * 450;
       const ll = worldToLatLon(px, pz);
       const d = isLand(ll.lat, ll.lon) ? 0 : coastDistGame(ll.lat, ll.lon);
       if (d < bestD) { bestD = d; bestYaw = yaw; }

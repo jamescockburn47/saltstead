@@ -166,7 +166,7 @@ export class Adventure {
   }
   leave() {
     this.game.renderer.shadowMap.enabled = this.oldShadows;
-    this.active = false; this.keys.clear(); this.game.keys.clear();
+    this.active = false; this.battle = null; this.keys.clear(); this.game.keys.clear();
     this.drag = false; this.aiming = false;
     this.ui.dispose(); this.kit.dispose(); document.body.classList.remove('adventuring');
     this.game.last = performance.now(); this.game.encounterClock = 90;

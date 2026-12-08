@@ -46,9 +46,15 @@ export class ParleyUI {
     return best;
   }
 
+  _isBlocked() {
+    const g = this.g;
+    return !!(g.portui?.open || g.maps?.worldOpen || g.logui?.open || g.starchart?.open
+      || g.crewChat?.open || g.mode === 'below' || g.adventure?.active || g.spyglass?.active);
+  }
+
   update() {
     const g = this.g;
-    const hide = g.portui?.open || g.maps?.worldOpen || g.mode === 'below' || !!g.adventure || g.spyglass?.active;
+    const hide = this._isBlocked();
     const near = hide ? null : this.nearestHailable();
     this.target = near;
     if (!near) {
@@ -67,6 +73,7 @@ export class ParleyUI {
   }
 
   openForNearest() {
+    if (this._isBlocked()) return;
     const near = this.nearestHailable();
     if (!near) { this.g.say('No ship within speaking-trumpet range to hail.', 4); return; }
     const g = this.g;
@@ -128,12 +135,15 @@ export class ParleyUI {
       }
     } else if (opt.id === 'buy-supplies') {
       if (g.gold < opt.cost) return;
+      const foodAvail = m.stocks ? Math.min(opt.food, m.stocks.food || 0) : opt.food;
+      const waterAvail = m.stocks ? Math.min(opt.water, m.stocks.water || 0) : opt.water;
+      if (foodAvail <= 0 && waterAvail <= 0) { g.say('Her casks are already bare — nothing left to spare.', 5); return; }
       g.gold -= opt.cost;
-      if (g.captaincy?.state) {
-        g.captaincy.state.food = (g.captaincy.state.food || 0) + opt.food;
-        g.captaincy.state.water = (g.captaincy.state.water || 0) + opt.water;
+      if (m.stocks) { m.stocks.food = Math.max(0, (m.stocks.food || 0) - foodAvail); m.stocks.water = Math.max(0, (m.stocks.water || 0) - waterAvail); }
+      if (g.captaincy?.receiveSupplies) {
+        g.captaincy.receiveSupplies({ food: foodAvail, water: waterAvail }, `parley:${m.id}:${Math.round(g.t)}`);
       }
-      g.say(`Fresh casks swung across the rail — +${opt.food} food, +${opt.water} water (−${opt.cost} gold).`, 6);
+      g.say(`Fresh casks swung across the rail — +${foodAvail} food, +${waterAvail} water (−${opt.cost} gold).`, 6);
       g.persist();
     } else if (opt.id === 'swap-rumour') {
       m.rumourShared = true;

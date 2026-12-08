@@ -144,7 +144,7 @@ export class MerchantLayer {
     }
     // step + stream out
     for (const [id, e] of this.live) {
-      if (!e.m.supportIntent
+      if (!(e.m.supportIntent && !e.m.drama)
         && Math.hypot(dxWrap(px, e.m.x), e.m.z - pz) > ACTIVE_R * 1.2) {
         this.remember(e);
         this.scene.remove(e.group);
@@ -188,7 +188,7 @@ export class MerchantLayer {
         e.m.boardQuarry = false;
         stepMerchant(e.m, px, pz, dt, speedFactor(e.dmg), false, 'flee');
       } else if (support?.mode === 'defend-target' && target) {
-        const playerNear = Math.hypot(e.m.x - px, e.m.z - pz) < 1500;
+        const playerNear = Math.hypot(dxWrap(e.m.x, px), e.m.z - pz) < 1500 && attitude(e.m.type, factionId) === 'hunt';
         e.m.boardQuarry = false;
         stepMerchant(e.m, playerNear ? px : target.x, playerNear ? pz : target.z,
           dt, speedFactor(e.dmg), false, playerNear ? 'hunt' : 'rendezvous');

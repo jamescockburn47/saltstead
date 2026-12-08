@@ -6,6 +6,7 @@ import { omenAt, OMEN_REACH } from '../src/myth-omens.js';
 import { discoverRumour, chartRumourMarks } from '../src/myth-rumours.js';
 import { awardRelic, relicBonuses, relicSummaryLines } from '../src/myth-relics.js';
 import { zoneOf } from '../src/legendfx.js';
+import { alongside } from '../src/boarding-approach.js';
 import { snapshotSave, acceptSave } from '../src/save.js';
 
 // 1. Sirens pull helm toward rocks unless lashed.
@@ -33,7 +34,12 @@ const arches = leviathanArches(4.2, 100, 200, 18);
 assert.equal(arches.length, 4, 'Four breaching Leviathan arches');
 const cape = zoneOf('flying-dutchman');
 const dyn = dutchmanDynamicPose(12, { x: cape.x + 200, z: cape.z, yaw: 0.5 }, cape);
-assert(dyn && dyn.dynamic === true, 'Dutchman emerges dynamically across bow when captain enters her water');
+assert(dyn && dyn.dynamic === true, 'Dutchman weaves on a world-space storm circuit');
+// Verify a captain matching the Dutchman's world-space pose satisfies alongside() for boarding!
+const ghostContact = { x: dyn.x, z: dyn.z, yaw: dyn.yaw, speed: 6.5, length: 18, beam: 5.2 };
+const sideX = dyn.x + Math.cos(dyn.yaw) * 8, sideZ = dyn.z - Math.sin(dyn.yaw) * 8;
+assert(alongside({ x: sideX, z: sideZ, yaw: dyn.yaw, speed: 6.5 }, { length: 16, beam: 4.5 }, ghostContact),
+  'Player pulling alongside dynamic Dutchman satisfies alongside() boarding geometry');
 
 // 4. Multi-kilometre atmospheric omens begin 3.5 km outside legend rims.
 const kraken = zoneOf('kraken-deep');

@@ -125,7 +125,6 @@ export function townScene(layout, env = {}) {
   const skyCols = townSky(kit.scene, env);
   kit.scene.background.copy(skyCols.mid);
   kit.scene.fog.color.copy(skyCols.mid);
-  craneBoom.position.y += 2.7;
   // Moor the player's ACTUAL ship (with hull class, livery & mythic relics) beside the quay!
   const ownDef = hullById(env.hullId || (layout.style === 'english' ? 'schooner' : 'brig'));
   const ownLiv = env.faction ? (LIVERIES[env.faction] || null) : null;

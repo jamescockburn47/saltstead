@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 32;
+  z-index: 9;
 }
 #spyglass-overlay[hidden] { display: none; }
 #spyglass-overlay .sg-vignette {
@@ -91,8 +91,9 @@
   cursor: pointer;
 }
 #spyglassbtn { top: 276px; right: 18px; }
-#hailbtn { bottom: 60px; left: 50%; transform: translateX(-50%); display: none;
+#hailbtn { bottom: 96px; left: 50%; transform: translateX(-50%); display: none;
   border-color: #8fd6a0; color: #e6faec; font-size: 13px; padding: 7px 15px; }
+body.touch #hailbtn { bottom: 268px; }
 body.titleup #spyglassbtn, body.titleup #hailbtn,
 body.adventuring #spyglassbtn, body.adventuring #hailbtn,
 body.reel #spyglassbtn, body.reel #hailbtn { display: none !important; }

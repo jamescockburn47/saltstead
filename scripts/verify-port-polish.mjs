@@ -3,7 +3,17 @@ import {
   portEventFor, effectivePriceAt, bulkTrade, recordPortMemory, bestTradeSpreads,
 } from '../src/port-economy.js';
 import { tavernRoster, rosterBonuses } from '../src/tavern-recruits.js';
-import { townLayout } from '../src/town.js';
+import { townLayout, TOWNS, GOODS } from '../src/town.js';
+
+// 0. Strictly zero same-port arbitrage across ALL 20 towns x 30 days x 10 goods (including shortages).
+for (const id of Object.keys(TOWNS)) {
+  for (let d = 0; d < 30; d++) {
+    for (const g of GOODS) {
+      const p = effectivePriceAt(id, g, d);
+      assert(p && p.sell < p.buy, `Arbitrage violation at ${id} day ${d} ${g}: buy=${p?.buy} sell=${p?.sell}`);
+    }
+  }
+}
 
 // 1. Deterministic daily port events vary across ports and days.
 const evA = portEventFor('port-royal', 0);
@@ -19,6 +29,8 @@ const b5 = bulkTrade(500, startCargo, 'port-royal', 'rum', true, 5, 0);
 assert(b5 && b5.moved === 5 && b5.cargo.rum === 5 && b5.gold < 500, 'Bulk buy x5 moves 5 crates');
 const fill = bulkTrade(5000, b5.cargo, 'port-royal', 'rum', true, 30, 0);
 assert(fill && fill.moved === 19 && fill.cargo.rum === 24, 'Bulk fill respects 24-crate hold limit');
+const keepRes = bulkTrade(fill.gold, fill.cargo, 'nassau', 'rum', false, 24, 0, 6);
+assert(keepRes && keepRes.moved === 18 && keepRes.cargo.rum === 6, 'Bulk sell strictly preserves reserved freight commission crates');
 const sellAll = bulkTrade(fill.gold, fill.cargo, 'nassau', 'rum', false, 24, 0);
 assert(sellAll && sellAll.moved === 24 && sellAll.cargo.rum === 0 && sellAll.gold > fill.gold, 'Sell all empties hold');
 assert.equal(bulkTrade(1, startCargo, 'port-royal', 'rum', true, 1, 0), null, 'Cannot buy without gold');

@@ -1,5 +1,5 @@
 import { GOODS, priceAt } from './town.js';
-import { voyageTrade } from './port-voyage.js';
+import { voyageTrade, commissions, acceptPortVoyage } from './port-voyage.js';
 import { PRIZE_CREW } from './fleet.js';
 import { HAND_COST } from './port.js';
 import { repairCost } from './combat.js';
@@ -88,31 +88,35 @@ export class AdventureUI {
       copy += ` · Hold ${usedHold}/24 crates. Export: ${town.export}.`;
       if (ev.kind !== 'quiet-tide') copy += ` · ${ev.title}: ${ev.summary}`;
       if (spreads.length) copy += ` · Tip: ${spreads[0].good} (${spreads[0].buyHere}g → ${spreads[0].sellThere}g in ${spreads[0].destName}).`;
+      const activeComm = acceptPortVoyage(g.portVoyage).active;
+      const activeOffer = activeComm ? commissions(activeComm.from).find(x => x.to === activeComm.to) : null;
       for (const good of GOODS) {
         const pr = effectivePriceAt(town.id, good, daySeed) || priceAt(town.id, good);
         const held = g.cargo[good] || 0;
+        const minKeep = activeOffer && activeOffer.good === good ? activeOffer.quantity : 0;
+        const sellable = Math.max(0, held - minKeep);
         const doBulk = async (buying, qty) => {
           const svc = buying ? PORT_SERVICES.buy : PORT_SERVICES.sell;
           if (!allowed(svc, true)) return;
-          const res = bulkTrade(g.gold, g.cargo, town.id, good, buying, qty, daySeed);
+          const res = bulkTrade(g.gold, g.cargo, town.id, good, buying, qty, daySeed, minKeep);
           if (res) { g.gold = res.gold; g.cargo = res.cargo; await g.persist(); }
           again();
         };
         actions.push({
           label: `Buy ${good} ×1 (${pr.buy}g) · ${held} aboard`,
-          disabled: !buyAllowed || !bulkTrade(g.gold, g.cargo, town.id, good, true, 1, daySeed),
+          disabled: !buyAllowed || !bulkTrade(g.gold, g.cargo, town.id, good, true, 1, daySeed, minKeep),
           run: () => doBulk(true, 1),
         });
         actions.push({
           label: `Buy ${good} ×5 / Fill hold (${pr.buy}g ea)`,
-          disabled: !buyAllowed || !bulkTrade(g.gold, g.cargo, town.id, good, true, 5, daySeed),
+          disabled: !buyAllowed || !bulkTrade(g.gold, g.cargo, town.id, good, true, 5, daySeed, minKeep),
           run: () => doBulk(true, 5),
         });
-        if (held > 0) {
+        if (sellable > 0) {
           actions.push({
-            label: `Sell ALL ${held} ${good} · +${held * pr.sell}g`,
+            label: `Sell ${sellable} ${good}${minKeep ? ` (keeps ${minKeep} freight)` : ''} · +${sellable * pr.sell}g`,
             disabled: !sellAllowed,
-            run: () => doBulk(false, held),
+            run: () => doBulk(false, sellable),
           });
         }
       }
@@ -146,10 +150,9 @@ export class AdventureUI {
         disabled: g.gold < 8,
         run: async () => {
           if (g.gold < 8) return;
-          g.gold -= 8;
           const tip = g.discoverMythRumour ? g.discoverMythRumour('tavern') : null;
-          await g.persist();
-          this.show('Tavern Yarn', tip || 'Only old storms and tall tales tonight — your chart already holds what they know.', [{ label: 'Back', run: () => again() }]);
+          if (tip) { g.gold -= 8; await g.persist(); }
+          this.show('Tavern Yarn', tip || 'Only old storms and tall tales tonight — your chart already holds what they know (no gold taken).', [{ label: 'Back', run: () => again() }]);
         },
       });
     }
@@ -160,10 +163,9 @@ export class AdventureUI {
         disabled: g.gold < 45,
         run: async () => {
           if (g.gold < 45) return;
-          g.gold -= 45;
           const tip = g.discoverMythRumour ? g.discoverMythRumour('smuggler') : null;
-          await g.persist();
-          this.show('Smuggler’s Sketch', tip || 'You already hold every chart mark the alley knows.', [{ label: 'Back to the alley', run: () => this.close() }]);
+          if (tip) { g.gold -= 45; await g.persist(); }
+          this.show('Smuggler’s Sketch', tip || 'You already hold every chart mark the alley knows (no gold taken).', [{ label: 'Back to the alley', run: () => this.close() }]);
         },
       });
       actions.push({
@@ -180,7 +182,8 @@ export class AdventureUI {
       });
     }
     if (service.id === 'yard') {
-      const bill = Math.ceil(repairCost(g.hull) * storyModifiers(g.story).repairCost), next = nextHull(g.hullId);
+      const evYard = portEventFor(town.id, g.daySeed ? g.daySeed() : 0);
+      const bill = Math.ceil(repairCost(g.hull) * storyModifiers(g.story).repairCost * (evYard?.repairMult || 1)), next = nextHull(g.hullId);
       actions.push({ label: `Repair hull and rig · ${bill} gold`, disabled: !allowed(PORT_SERVICES.repair) || bill === 0 || g.gold < bill,
         run: async () => { if (!allowed(PORT_SERVICES.repair, true)) return; g.repairShip(); await g.persist(); again(); } });
       actions.push({ label: allowed(prizeService) ? 'Sell captured prize ships' : 'Sell captured prize ships · return to a friendly port',

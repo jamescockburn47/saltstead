@@ -845,7 +845,7 @@ class Game {
     this.say(this.keepWay ? 'Keep Way — passing neutral sails abeam will not slow blue-water travel.' : 'Hailing watch restored — slowing for nearby sails.', 4);
   }
   toggleSpyglass() {
-    if (this.portui?.open || this.maps?.worldOpen || this.mode === 'below' || this.adventure) return;
+    if (this.portui?.open || this.maps?.worldOpen || this.logui?.open || this.starchart?.open || this.crewChat?.open || this.mode === 'below' || this.adventure?.active) return;
     const on = this.spyglass.toggle();
     if (on) this.say('Brass spyglass raised — scan the horizon to read flags, guns & cargo.', 3);
   }
@@ -892,7 +892,8 @@ class Game {
     const n = this.fleet.size();
     if (!n) return;
     const rate = fenceRate(this.port.haven);
-    const sale = sellFleet(n, this.crew, this.hullDef.berths, rate);
+    const evPrize = this.port?.haven?.id ? portEventFor(this.port.haven.id, this.daySeed()) : null;
+    const sale = sellFleet(n, this.crew, this.hullDef.berths, rate * (evPrize?.prizeMult || 1));
     this.gold += sale.gold;
     this.crew = sale.crewBack;
     this.fleet.clear();
@@ -2504,8 +2505,9 @@ class Game {
     } else if (this.mode === 'helm') {
       const rt = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
       this.ship.rudder += (rt - this.ship.rudder) * Math.min(1, dt * 5);
-      if (k.has('KeyW')) this.ship.trim = Math.max(0, this.ship.trim - dt * 0.45);
-      if (k.has('KeyS')) this.ship.trim = Math.min(1, this.ship.trim + dt * 0.45);
+      const trimStep = dt * (this.helmLashed ? 0.2 : 0.45);
+      if (k.has('KeyW')) this.ship.trim = Math.max(0, this.ship.trim - trimStep);
+      if (k.has('KeyS')) this.ship.trim = Math.min(1, this.ship.trim + trimStep);
     } else if (this.course && this.route && this.crew >= 1 && !this.anchorDown && !this.aground) {
       // THE HELMSMAN (helmsman.js + lanes.js, verify-gated): a hand steers the
       // ROUTE laid from the chart — through the fast water and WITH the wind,
@@ -2889,7 +2891,7 @@ class Game {
     const activeWatch = watchMultiplier(this.watchLevel, {
       course: this.course, crew: this.crew, gait, weatherState: this.weatherState,
       contactDist, kraken: !!this.kraken, aground: this.aground, overLand: this.overLand,
-      inBattle: !!this.adventure?.battle,
+      inBattle: !!(this.adventure?.active && this.adventure?.battle),
     });
     if (this.watchLevel > 1 && activeWatch === 1 && contactDist < 900) this.watchLevel = 1;
     gait *= activeWatch;
@@ -3027,7 +3029,7 @@ class Game {
       // the carpenter's rounds (carpenter.js): weather works the seams
       if (this.hullDef.below) {
         const heavy = this.wind.speed > 22 || (this.stormField && this.stormField.danger > 0);
-        this.seamWear = accrueWear(this.seamWear, heavy, dt);
+        this.seamWear = accrueWear(this.seamWear, heavy, dt * rosterBonuses(this.crewTraits).wearMult);
         if (seamDue(this.seamWear, this.seamsOpen)) {
           this.seamWear = 0;
           this.seamsOpen++;
@@ -3271,7 +3273,7 @@ class Game {
       const brk = breaking(this.ship.x, this.ship.z, t);
       const wd = waveBandDir(1);
       const ev = breakerEffect(this.ship, brk, wd[0], wd[1], this.spec, dt, gait);
-      brkRoll = ev.roll;
+      brkRoll = ev.roll * relicBonuses(this.relics).calmBreakerMult;
       this.ship.x = wrapX(this.ship.x);
       // the helm watch hails a bad one, sparingly — a breaker every few seconds
       // is weather, and weather does not need announcing
@@ -3374,7 +3376,8 @@ class Game {
     this.monsterFx.updateDragon(this.dragon, t, dt, this.ship.x, this.ship.z, this.dragonZone);
 
     // speed widens the lens a touch — subliminal but it sells the pace
-    const fovTarget = 62 + 7 * Math.min(1, this.ship.speed / this.spec.maxSpeed);
+    // Single unified FOV controller runs below alongside Spyglass & Voyage Pace.
+    const fovTarget = this.camera.fov;
     if (Math.abs(this.camera.fov - fovTarget) > 0.05) {
       this.camera.fov += (fovTarget - this.camera.fov) * Math.min(1, dt * 3);
       this.camera.updateProjectionMatrix();
@@ -3648,7 +3651,9 @@ class Game {
     }
     this.maps.routeEtaText = eta ? formatEta(eta.seconds) : '';
     this.maps.regionName = this.lastRegion?.name || '';
-    const wantFov = (this.spyglass?.active ? this.spyglass.fov : 62) + (this.spyglass?.active ? 0 : pace.fovBoost);
+    if (this.spyglass?.active && (this.maps?.worldOpen || this.logui?.open || this.starchart?.open || this.portui?.open || this.adventure?.active)) this.spyglass.toggle(false);
+    const speedFov = 7 * Math.min(1, this.ship.speed / this.spec.maxSpeed);
+    const wantFov = this.spyglass?.active ? this.spyglass.fov : 62 + speedFov + pace.fovBoost;
     if (Math.abs(this.camera.fov - wantFov) > 0.05) {
       this.camera.fov += (wantFov - this.camera.fov) * Math.min(1, dt * 6);
       this.camera.updateProjectionMatrix();
@@ -3800,7 +3805,7 @@ class Game {
     if (t < this.toast.until) this.hud.toast.textContent = this.toast.text;
     // a nudge toward good trim, teaching by whisper not tutorial
     const err = Math.abs(this.ship.trim - optimalTrim(rel));
-    this.hud.trim.style.background = err < 0.12 ? '#7fd48a' : err < 0.3 ? '#e8c46a' : '#d47a6a';
+    this.hud.trim.style.background = furled ? '#8ea0ab' : err < 0.12 ? '#7fd48a' : err < 0.3 ? '#e8c46a' : '#d47a6a';
 
     this.renderer.render(this.scene, this.camera);
   }
