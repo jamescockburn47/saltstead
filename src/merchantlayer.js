@@ -17,6 +17,7 @@ import { dxWrap } from './earth.js';
 import { attitude } from './faction.js';
 import { LIVERIES } from './livery.js';
 import { spawnSurvivors, stepSurvivor, survivorFate } from './survivors.js';
+import { cellDramas } from './traffic-density.js';
 import {
   initialTrafficState, profileFor, renderDefinition, hullForTraffic, trafficSnapshot,
 } from './traffic-profile.js';
@@ -73,7 +74,10 @@ export class MerchantLayer {
 
   spawnable(px, pz) {
     const out = [];
-    for (const [cx, cz] of activeCells(px, pz)) out.push(...cellMerchants(cx, cz));
+    for (const [cx, cz] of activeCells(px, pz)) {
+      out.push(...cellMerchants(cx, cz));
+      out.push(...cellDramas(cx, cz));
+    }
     // the dead waters' fleets stream like any other ship
     for (const d of this.deadWaters) {
       if (Math.hypot(d.zone.x - px, d.zone.z - pz) < d.zone.r + ACTIVE_R) {
@@ -98,7 +102,14 @@ export class MerchantLayer {
     }
     if (!Number.isFinite(m.speed) || m.speed <= 0) m.speed = profile.sailing.cruise;
     const livery = m.type === 'navy' ? LIVERIES.navy : m.type === 'raider' ? LIVERIES.pirate : null;
-    const def = renderDefinition(m, livery), built = buildShip(def), seed = idHash(m.id);
+    const def = { ...renderDefinition(m, livery), cargoDeck: !!(m.cargoDeck || m.type === 'indiaman') };
+    const built = buildShip(def), seed = idHash(m.id);
+    let flare = null;
+    if (m.drama === 'distress') {
+      flare = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xff6230, transparent: true, opacity: 0.9, fog: false }));
+      built.group.add(flare);
+    }
     tintShip(built.group, m.type);
     const F = frameFor(def.spec);
     for (const [i, p] of crewPosts(F.deck, profile.crew, seed).entries()) {
@@ -110,7 +121,7 @@ export class MerchantLayer {
     const dmg = prior?.dmg ? { ...prior.dmg } : { ...m.condition };
     m.condition = { ...dmg };
     this.scene.add(built.group);
-    this.live.set(m.id, { m, group: built.group, setSail: built.setSail,
+    this.live.set(m.id, { m, group: built.group, setSail: built.setSail, flare,
       setLantern: built.setLantern, dmg, sinkT: null, draft: def.spec.draft, spec: def.spec });
     return m.id;
   }
@@ -158,7 +169,8 @@ export class MerchantLayer {
       }
       // an assisting corvette is handed her quarry; everyone else minds the
       // player, with the attitude their type owes the player's flag
-      const q = quarryOf ? quarryOf(e.m.id) : null;
+      const chasePrey = e.m.chaseQuarryId ? this.live.get(e.m.chaseQuarryId)?.m : null;
+      const q = quarryOf ? quarryOf(e.m.id) : (chasePrey && !chasePrey.looted && Math.hypot(dxWrap(e.m.x, px), pz - e.m.z) > 650 ? { x: chasePrey.x, z: chasePrey.z } : null);
       const support = e.m.supportIntent;
       const playerTarget = { x: px, z: pz, yaw: support?.playerYaw ?? e.m.yaw,
         speed: support?.playerSpeed ?? 0, beam: support?.playerBeam ?? 3.2 };
@@ -197,6 +209,16 @@ export class MerchantLayer {
       const dead = e.m.looted || e.m.type === 'derelict';
       e.setSail(e.m.yaw, dead ? 0 : 0.5, windFrom, dead ? 0 : 0.6 * e.dmg.rig);
       e.setLantern(night && !dead);
+      if (e.flare) {
+        const showFlare = e.m.drama === 'distress' && !e.m.aided && !dead;
+        e.flare.visible = showFlare;
+        if (showFlare) {
+          const cyc = (t * 0.45 + idHash(e.m.id) * 0.13) % 1;
+          e.flare.position.set(0, 6 + cyc * 28, 0);
+          e.flare.material.opacity = Math.sin(cyc * Math.PI) * 0.95;
+          e.flare.scale.setScalar(0.8 + Math.sin(cyc * Math.PI) * 0.9);
+        }
+      }
     }
     // the sea remembers a sinking for a while (the frenzy), then forgets
     const wrecks = this.wrecks();

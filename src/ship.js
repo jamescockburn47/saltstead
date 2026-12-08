@@ -465,7 +465,46 @@ export function buildShip(def = SLOOP, legacyMasts) {
   lantern.position.set(0, D.y + mainH + 0.25 * s, mainZ);
   lantern.visible = false;
   group.add(lantern);
-  const setLantern = (on) => { lantern.visible = !!on; };
+  const sternBeacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22 * s, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffb85c, transparent: true, opacity: 0.92, fog: false }));
+  sternBeacon.position.set(0, D.y + (def.castle ? 2.15 : 1.05) * s, D.minZ - 0.15 * s);
+  sternBeacon.visible = false;
+  group.add(sternBeacon);
+  const setLantern = (on) => { lantern.visible = !!on; sternBeacon.visible = !!on; };
+  if (def.cargoDeck) {
+    const crateMat = woodMat({ base: [132, 98, 58], nPlanks: 4, seed: 41, vary: 0.14 });
+    const tarpMat = new THREE.MeshPhongMaterial({ color: 0xc2b28b, flatShading: true });
+    for (const [cx, cz, cw, ch, cd] of [[-0.45, -0.3, 0.75, 0.55, 0.95], [0.42, -0.45, 0.65, 0.48, 0.85], [0, -0.95, 0.9, 0.42, 0.7]]) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(cw * s, ch * s, cd * s), cx === 0 ? tarpMat : crateMat);
+      c.position.set(cx * s, D.y + (ch * 0.5) * s, cz * s);
+      group.add(c);
+    }
+  }
+  const trophyGroup = new THREE.Group();
+  group.add(trophyGroup);
+  const setRelics = (relicIds = []) => {
+    trophyGroup.clear();
+    if (relicIds.includes('kraken-figurehead')) {
+      const bone = new THREE.MeshPhongMaterial({ color: 0xe6dcc4, shininess: 40 });
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.22 * s, 1.05 * s, 6), bone);
+      head.rotation.x = Math.PI * 0.42;
+      head.position.set(0, D.y + 0.55 * s, D.maxZ + 1.25 * s);
+      trophyGroup.add(head);
+    }
+    if (relicIds.includes('dragon-lantern')) {
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.26 * s, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xff7b38, fog: false }));
+      glow.position.set(0, D.y + (def.castle ? 2.5 : 1.35) * s, D.minZ - 0.1 * s);
+      trophyGroup.add(glow);
+    }
+    if (relicIds.includes('ryugu-pearl')) {
+      const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0x8affea, fog: false }));
+      pearl.position.set(0, D.y + mainH + 0.65 * s, mainZ);
+      trophyGroup.add(pearl);
+    }
+  };
   // Masthead wind telltale pennant: crimson ribbon at the main truck pointing
   // straight down the apparent wind so the captain reads wind angle off the stick.
   const telltalePivot = new THREE.Group();
@@ -535,7 +574,7 @@ export function buildShip(def = SLOOP, legacyMasts) {
     }
   }
 
-  return { group, deck, setSail, setLantern, setAnchor, setHelm };
+  return { group, deck, setSail, setLantern, setAnchor, setHelm, setRelics };
 }
 
 // the unit hull, for every caller that just wants "a ship" (the title

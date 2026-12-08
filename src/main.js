@@ -67,6 +67,8 @@ import { sailPower, wrapAngle, optimalTrim, trimEfficiency, tackSign, IRONS, cre
 import { effectiveEncounterDist, watchMultiplier, nextWatchLevel, paceReadout, helmAnnouncement, formatEta } from './voyage-pace.js';
 import { regionAt, nearestCurrentName, routeEtaSeconds } from './ocean-regions.js';
 import { SeaSignsLayer } from './sea-signslayer.js';
+import { SpyglassUI } from './spyglass.js';
+import { ParleyUI } from './parley-ui.js';
 import { waveHeight } from './waves.js';
 import { TerrainLayer } from './terrain.js';
 import { HarbourLayer } from './harbourlayer.js';
@@ -313,6 +315,8 @@ class Game {
     this.flock = new FlockLayer(this.scene);
     this.flotsam = new FlotsamLayer(this.scene); // the sea's own post (flotsam.js)
     this.seaSigns = new SeaSignsLayer(this.scene);
+    this.spyglass = new SpyglassUI();
+    this.parley = new ParleyUI(this);
     this.watchLevel = 1; this.keepWay = false; this.helmVoiceState = null; this.lastHelmOrder = null; this.lastRegion = null;
     this.fleet = new FleetLayer(this.scene);
     this.fleet.restore(this.savedFleet, this.ship.x, this.ship.z, this.ship.yaw, save?.v2?.prizes);
@@ -435,6 +439,8 @@ class Game {
       if (e.code === 'Digit2' && !e.repeat) this.callDispute(2);
       if (e.code === 'Period' && !e.repeat) this.cycleWatchPace();
       if (e.code === 'Comma' && !e.repeat) this.toggleKeepWay();
+      if (e.code === 'Tab' && !e.repeat) { e.preventDefault(); this.toggleSpyglass(); }
+      if (e.code === 'Digit4' && !e.repeat) this.parley?.openForNearest();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     this.dragging = false;
@@ -598,6 +604,8 @@ class Game {
         if (this.logui.open) this.logui.toggle(this.log);
         if (this.portui.open) this.portui.hide();
         if (this.crewChat.open) this.closeCrewChat();
+        if (this.spyglass?.active) this.spyglass.toggle(false);
+        if (this.parley?.open) this.parley.close();
       }
     });
 
@@ -818,6 +826,11 @@ class Game {
   toggleKeepWay() {
     this.keepWay = !this.keepWay;
     this.say(this.keepWay ? 'Keep Way — passing neutral sails abeam will not slow blue-water travel.' : 'Hailing watch restored — slowing for nearby sails.', 4);
+  }
+  toggleSpyglass() {
+    if (this.portui?.open || this.maps?.worldOpen || this.mode === 'below' || this.adventure) return;
+    const on = this.spyglass.toggle();
+    if (on) this.say('Brass spyglass raised — scan the horizon to read flags, guns & cargo.', 3);
   }
 
   // one page line in the ship's log, stamped with watch + position
@@ -3558,6 +3571,8 @@ class Game {
       return { lat: ll.lat, lon: ll.lon, yaw: s.yaw, type: s.type };
     });
     this.maps.update(showLat, showLon, showYaw, this.treasureMap, sailMarks);
+    this.spyglass?.update(t, this.camera, this.ship, this.merchants.live, this.legendFx?.dutchman || null);
+    this.parley?.update();
     this.hud.gold.textContent = this.banked > 0
       ? `${this.gold} \u00b7 vault ${this.banked}` : this.gold;
     this.hud.weather.textContent = this.weatherState;
