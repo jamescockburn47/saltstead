@@ -1,7 +1,7 @@
 {
   "name": "saltstead",
   "private": true,
-  "version": "0.0.72",
+  "version": "0.0.73",
   "type": "module",
   "description": "A procedural sea-rover game on a scaled real-world Earth â€” sibling to Moorstead",
   "scripts": {
