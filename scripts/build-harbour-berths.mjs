@@ -41,7 +41,7 @@ if (process.argv.includes('--check')) {
   try { current = await readFile(target, 'utf8'); } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
   }
-  if (current !== generated) {
+  if (current.replace(/\r\n/g, '\n') !== generated) {
     console.error('src/harbour-berths.js is stale; run node scripts/build-harbour-berths.mjs');
     process.exitCode = 1;
   } else {
